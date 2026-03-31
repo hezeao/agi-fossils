@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>三体运动模拟 - 混沌引力系统</title>
+    <style>
+        * {
+            user-select: none;
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(145deg, #0a0f1e 0%, #0c1222 100%);
+            font-family: 'Segoe UI', 'Roboto', 'Poppins', 'Microsoft YaHei', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /* 主容器 */
+        .simulation-container {
+            background: rgba(12, 20, 30, 0.65);
+            backdrop-filter: blur(2px);
+            border-radius: 2rem;
+            padding: 1.2rem;
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(72, 187, 255, 0.2);
+        }
+
+        /* canvas 区域 */
+        .canvas-wrapper {
+            border-radius: 1.2rem;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            background: #03060c;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            background: radial-gradient(circle at 30% 20%, #0a121f, #010101);
+            cursor: crosshair;
+        }
+
+        /* 控制面板整体布局 */
+        .controls {
+            margin-top: 1.2rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            justify-content: space-between;
+        }
+
+        .panel {
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(8px);
+            border-radius: 1.2rem;
+            padding: 0.8rem 1rem;
+            border: 1px solid rgba(64, 164, 255, 0.3);
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .panel-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-weight: 600;
+            color: #7aa9ff;
+            margin-bottom: 0.6rem;
+            border-left: 3px solid #3b82f6;
+            padding-left: 8px;
+        }
+
+        /* 全局参数区域 */
+        .global-params {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .param-item {
+            background: #0e1625;
+            border-radius: 2rem;
+            padding: 0.3rem 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .param-item label {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #b3ceff;
+        }
+
+        .param-item span {
+            color: #f0c674;
+            font-weight: bold;
+            min-width: 38px;
+            font-size: 0.8rem;
+        }
+
+        input[type="range"] {
+            width: 130px;
+            height: 3px;
+            -webkit-appearance: none;
+            background: #2a3458;
+            border-radius: 5px;
+            outline: none;
+        }
+
+        input[type="range"]:focus {
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #5b9aff;
+            cursor: pointer;
+            box-shadow: 0 0 5px #3b82f6;
+            border: none;
+        }
+
+        button {
+            background: #1e2a3e;
+            border: none;
+            color: #e2e8f0;
+            font-size: 0.7rem;
+            font-weight: 500;
+            padding: 0.3rem 0.9rem;
+            border-radius: 2rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: inherit;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        button:hover {
+            background: #2d3e5a;
+            color: white;
+            transform: scale(0.96);
+            box-shadow: 0 0 6px rgba(59,130,246,0.4);
+        }
+        .primary-btn {
+            background: #2563eb;
+            color: white;
+        }
+        .primary-btn:hover {
+            background: #1d4ed8;
+        }
+        .danger-btn {
+            background: #7f1a1a;
+        }
+        .danger-btn:hover {
+            background: #991b1b;
+        }
+
+        /* 三体质量单独调节 */
+        .masses-panel {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .mass-card {
+            background: #0f172ae0;
+            border-radius: 1.2rem;
+            padding: 0.4rem 0.8rem;
+            min-width: 140px;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            border-left: 4px solid;
+        }
+        .mass-card .color-badge {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .mass-card label {
+            font-size: 0.7rem;
+            font-weight: bold;
+        }
+
+        .info-bar {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            font-size: 0.7rem;
+            background: #03060cee;
+            padding: 0.3rem 1rem;
+            border-radius: 2rem;
+            color: #bbd7ff;
+        }
+        .info-bar span {
+            color: #facc15;
+            font-weight: bold;
+        }
+
+        @media (max-width: 780px) {
+            .controls { flex-direction: column; }
+            .param-item { flex-wrap: wrap; }
+            .mass-card { min-width: 100px; }
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="simulation-container">
+        <div class="canvas-wrapper">
+            <canvas id="threeBodyCanvas" width="900" height="600" style="width:100%; height:auto; max-width:900px; aspect-ratio:900/600"></canvas>
+        </div>
+
+        <div class="controls">
+            <!-- 全局物理参数 -->
+            <div class="panel">
+                <div class="panel-title">⚙️ 引力场 · 核心参数</div>
+                <div class="global-params">
+                    <div class="param-item"><label>🌌 引力常数 G</label><input type="range" id="G_slider" min="0.2" max="2.5" step="0.01" value="1.0"><span id="G_val">1.00</span></div>
+                    <div class="param-item"><label>⏱️ 时间步长 dt</label><input type="range" id="dt_slider" min="0.002" max="0.045" step="0.0005" value="0.018"><span id="dt_val">0.018</span></div>
+                    <div class="param-item"><label>🌀 软化因子 ε</label><input type="range" id="soft_slider" min="0.02" max="0.45" step="0.005" value="0.08"><span id="soft_val">0.08</span></div>
+                    <div class="param-item"><label>📌 轨迹长度</label><input type="range" id="trailLen_slider" min="50" max="800" step="10" value="400"><span id="trailLen_val">400</span></div>
+                </div>
+            </div>
+
+            <!-- 三体独立质量调节 -->
+            <div class="panel">
+                <div class="panel-title">🌟 天体质量 (直接影响引力)</div>
+                <div class="masses-panel">
+                    <div class="mass-card" style="border-left-color: #ff4d6d;"><div class="color-badge" style="background:#ff4d6d;"></div><label>🔴 星体 A</label><input type="range" id="massA" min="0.3" max="3.0" step="0.05" value="1.0"><span id="massA_val">1.00</span></div>
+                    <div class="mass-card" style="border-left-color: #4c9aff;"><div class="color-badge" style="background:#4c9aff;"></div><label>🔵 星体 B</label><input type="range" id="massB" min="0.3" max="3.0" step="0.05" value="1.0"><span id="massB_val">1.00</span></div>
+                    <div class="mass-card" style="border-left-color: #6fcf97;"><div class="color-badge" style="background:#6fcf97;"></div><label>🟢 星体 C</label><input type="range" id="massC" min="0.3" max="3.0" step="0.05" value="1.0"><span id="massC_val">1.00</span></div>
+                </div>
+            </div>
+
+            <!-- 操作按钮组 + 状态信息 -->
+            <div class="panel" style="display: flex; flex-direction: row; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
+                <div>
+                    <button id="playPauseBtn" class="primary-btn">⏸️ 暂停</button>
+                    <button id="stepBtn">⏩ 步进 (单步)</button>
+                    <button id="resetBtn">🔄 重置模拟</button>
+                    <button id="clearTrailBtn">🗑️ 清除轨迹</button>
+                </div>
+                <div class="info-bar">
+                    <span>🕒 模拟时间</span> <span id="simTime">0.00</span> s
+                    <span>⚡ 总动能</span> <span id="totalKinetic">0.00</span>
+                </div>
+            </div>
+        </div>
+        <div style="font-size: 0.65rem; text-align: center; margin-top: 10px; color:#5f7faa;">💡 提示: 引力与质量成正比，混沌三体 · 可实时调节G/质量/步长 | 轨迹清晰展示非周期运动</div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ---------- DOM 元素绑定 ----------
+        const canvas = document.getElementById('threeBodyCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 参数控件
+        const G_slider = document.getElementById('G_slider');
+        const G_val = document.getElementById('G_val');
+        const dt_slider = document.getElementById('dt_slider');
+        const dt_val = document.getElementById('dt_val');
+        const soft_slider = document.getElementById('soft_slider');
+        const soft_val = document.getElementById('soft_val');
+        const trailLen_slider = document.getElementById('trailLen_slider');
+        const trailLen_val = document.getElementById('trailLen_val');
+        
+        const massA_slider = document.getElementById('massA');
+        const massA_val = document.getElementById('massA_val');
+        const massB_slider = document.getElementById('massB');
+        const massB_val = document.getElementById('massB_val');
+        const massC_slider = document.getElementById('massC');
+        const massC_val = document.getElementById('massC_val');
+        
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const stepBtn = document.getElementById('stepBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const clearTrailBtn = document.getElementById('clearTrailBtn');
+        const simTimeSpan = document.getElementById('simTime');
+        const totalKineticSpan = document.getElementById('totalKinetic');
+        
+        // 世界坐标系范围 (固定视野, 适合初始位置及大部分三体运动, 超出会有小提示但不会崩溃)
+        const WORLD_X_MIN = -8.0;
+        const WORLD_X_MAX = 8.0;
+        const WORLD_Y_MIN = -5.5;
+        const WORLD_Y_MAX = 5.5;
+        
+        // 画布实际尺寸 (固定逻辑像素)
+        const CW = 900;
+        const CH = 600;
+        canvas.width = CW;
+        canvas.height = CH;
+        
+        // 坐标变换函数
+        function worldToScreen(x, y) {
+            const sx = ((x - WORLD_X_MIN) / (WORLD_X_MAX - WORLD_X_MIN)) * CW;
+            const sy = CH - ((y - WORLD_Y_MIN) / (WORLD_Y_MAX - WORLD_Y_MIN)) * CH;
+            return { x: sx, y: sy };
+        }
+        
+        // 天体定义
+        class Body {
+            constructor(x, y, vx, vy, mass, color, radiusScale = 0.35) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.mass = mass;
+                this.color = color;
+                this.radius = Math.sqrt(mass) * 0.45 + 5;  // 视觉半径基于质量
+                this.trail = [];   // 存储 {x, y} 历史点
+            }
+            
+            // 更新视觉半径 (质量变化时)
+            updateVisualRadius() {
+                this.radius = Math.sqrt(this.mass) * 0.48 + 5;
+            }
+            
+            addTrail(x, y, maxLen) {
+                this.trail.push({ x, y });
+                if (this.trail.length > maxLen) this.trail.shift();
+            }
+            
+            clearTrail() {
+                this.trail = [];
+            }
+        }
+        
+        // 全局模拟状态
+        let bodies = [];
+        let G = 1.0;
+        let dt = 0.018;
+        let softening = 0.08;
+        let trailMaxLength = 400;
+        let simTime = 0.0;
+        let paused = false;
+        let animationId = null;
+        
+        // 默认经典初始条件 (有意思的三体构型，非完全对称但体现混沌)
+        function initDefaultBodies() {
+            // 质量独立从slider读取
+            const m1 = parseFloat(massA_slider.value);
+            const m2 = parseFloat(massB_slider.value);
+            const m3 = parseFloat(massC_slider.value);
+            
+            // 位置：近似等边三角形偏移 + 微小扰动，速度赋予一定角动量，避免直接碰撞
+            const body1 = new Body(2.2, 1.2, 0.2, 0.6, m1, '#ff4d6d');
+            const body2 = new Body(-1.8, 2.0, -0.4, -0.2, m2, '#4c9aff');
+            const body3 = new Body(0.5, -2.3, -0.1, 0.5, m3, '#6fcf97');
+            // 修正质心漂移较小 (微调)
+            const totalMass = m1+m2+m3;
+            const vx_cm = (body1.vx*m1 + body2.vx*m2 + body3.vx*m3)/totalMass;
+            const vy_cm = (body1.vy*m1 + body2.vy*m2 + body3.vy*m3)/totalMass;
+            body1.vx -= vx_cm; body1.vy -= vy_cm;
+            body2.vx -= vx_cm; body2.vy -= vy_cm;
+            body3.vx -= vx_cm; body3.vy -= vy_cm;
+            
+            // 视觉半径
+            body1.updateVisualRadius();
+            body2.updateVisualRadius();
+            body3.updateVisualRadius();
+            return [body1, body2, body3];
+        }
+        
+        // 重置所有状态
+        function resetSimulation() {
+            // 从当前界面质量滑块读取实际质量
+            const masses = [
+                parseFloat(massA_slider.value),
+                parseFloat(massB_slider.value),
+                parseFloat(massC_slider.value)
+            ];
+            // 重新创建天体 沿用有趣初始位置
+            let newBodies = initDefaultBodies();
+            // 确保质量完全与滑块一致 (init里用的滑块, 但以防后续reset时质量没同步)
+            newBodies[0].mass = masses[0];
+            newBodies[1].mass = masses[1];
+            newBodies[2].mass = masses[2];
+            newBodies.forEach(b => b.updateVisualRadius());
+            
+            bodies = newBodies;
+            simTime = 0.0;
+            // 清空所有轨迹
+            bodies.forEach(body => { body.clearTrail(); });
+            // 记录初始点轨迹
+            bodies.forEach(body => {
+                body.addTrail(body.x, body.y, trailMaxLength);
+            });
+            updateKineticDisplay();
+            simTimeSpan.innerText = simTime.toFixed(2);
+        }
+        
+        // 清除轨迹但保留位置速度
+        function clearTrails() {
+            bodies.forEach(body => body.clearTrail());
+            // 重新加入当前点，保持视觉连续
+            bodies.forEach(body => {
+                body.addTrail(body.x, body.y, trailMaxLength);
+            });
+        }
+        
+        // 计算所有物体的加速度 (基于当前全局G，软化)
+        function computeAccelerations(bodiesArr, G_const, softeningSq) {
+            const n = bodiesArr.length;
+            const acc = new Array(n);
+            for(let i=0; i<n; i++) {
+                acc[i] = { ax: 0, ay: 0 };
+            }
+            // 牛顿万有引力
+            for(let i=0; i<n; i++) {
+                for(let j=i+1; j<n; j++) {
+                    const b1 = bodiesArr[i];
+                    const b2 = bodiesArr[j];
+                    let dx = b2.x - b1.x;
+                    let dy = b2.y - b1.y;
+                    let distSq = dx*dx + dy*dy + softeningSq;
+                    let dist = Math.sqrt(distSq);
+                    let forceMag = (G_const * b1.mass * b2.mass) / distSq;
+                    let fx = forceMag * dx / dist;
+                    let fy = forceMag * dy / dist;
+                    // 作用力与反作用力
+                    acc[i].ax += fx / b1.mass;
+                    acc[i].ay += fy / b1.mass;
+                    acc[j].ax -= fx / b2.mass;
+                    acc[j].ay -= fy / b2.mass;
+                }
+            }
+            return acc;
+        }
+        
+        // 半隐式欧拉积分 (更新速度和位置)
+        function updatePhysics(dt_step) {
+            if(bodies.length === 0) return;
+            const softeningSq = softening * softening;
+            // 1. 计算当前加速度
+            const acc = computeAccelerations(bodies, G, softeningSq);
+            // 2. 先更新速度
+            for(let i=0; i<bodies.length; i++) {
+                bodies[i].vx += acc[i].ax * dt_step;
+                bodies[i].vy += acc[i].ay * dt_step;
+            }
+            // 3. 再更新位置
+            for(let i=0; i<bodies.length; i++) {
+                bodies[i].x += bodies[i].vx * dt_step;
+                bodies[i].y += bodies[i].vy * dt_step;
+                // 可选边界限制 (不做硬边界, 以免破坏物理, 但世界视野外轨迹会看不到，但不影响模拟)
+                // 为了让运动不飞出宇宙尽头过度，但无需限制物理，仅视觉范围无影响
+            }
+        }
+        
+        // 更新轨迹 (每个时间步记录位置)
+        function updateTrails() {
+            bodies.forEach(body => {
+                body.addTrail(body.x, body.y, trailMaxLength);
+            });
+        }
+        
+        // 计算总动能并更新显示
+        function updateKineticDisplay() {
+            let kinetic = 0;
+            for(let b of bodies) {
+                let v2 = b.vx*b.vx + b.vy*b.vy;
+                kinetic += 0.5 * b.mass * v2;
+            }
+            totalKineticSpan.innerText = kinetic.toFixed(2);
+        }
+        
+        // 单次模拟步进 (不依赖动画帧率)
+        function stepSimulation() {
+            if(!bodies.length) return;
+            updatePhysics(dt);
+            updateTrails();
+            simTime += dt;
+            simTimeSpan.innerText = simTime.toFixed(2);
+            updateKineticDisplay();
+            // 同步质量变化实时影响视觉半径
+            bodies.forEach(b => b.updateVisualRadius());
+        }
+        
+        // 绘制整个场景 (轨迹，天体，光晕)
+        function draw() {
+            if(!ctx) return;
+            ctx.clearRect(0, 0, CW, CH);
+            // 绘制星空网格 (科学感)
+            ctx.save();
+            ctx.strokeStyle = "rgba(70, 130, 200, 0.18)";
+            ctx.lineWidth = 0.6;
+            const stepWorld = 1.0;
+            for(let x = Math.ceil(WORLD_X_MIN/stepWorld)*stepWorld; x <= WORLD_X_MAX; x+=stepWorld){
+                let p1 = worldToScreen(x, WORLD_Y_MIN);
+                let p2 = worldToScreen(x, WORLD_Y_MAX);
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            }
+            for(let y = Math.ceil(WORLD_Y_MIN/stepWorld)*stepWorld; y <= WORLD_Y_MAX; y+=stepWorld){
+                let p1 = worldToScreen(WORLD_X_MIN, y);
+                let p2 = worldToScreen(WORLD_X_MAX, y);
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            }
+            // 绘制轨迹 (带透明度渐变)
+            for(let idx=0; idx<bodies.length; idx++) {
+                const body = bodies[idx];
+                const trail = body.trail;
+                if(trail.length < 2) continue;
+                ctx.beginPath();
+                ctx.lineWidth = 2.2;
+                ctx.lineCap = 'round';
+                // 不同颜色轨迹轻微发光
+                let trailColor = body.color + "aa";
+                if(body.color === '#ff4d6d') trailColor = '#ff8c9e';
+                else if(body.color === '#4c9aff') trailColor = '#7ab8ff';
+                else trailColor = '#9ae6b4';
+                ctx.strokeStyle = trailColor;
+                ctx.shadowBlur = 0;
+                for(let i=0; i<trail.length-1; i++) {
+                    const p1 = worldToScreen(trail[i].x, trail[i].y);
+                    const p2 = worldToScreen(trail[i+1].x, trail[i+1].y);
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                }
+            }
+            // 绘制天体 (加光晕效果)
+            for(let body of bodies) {
+                const pos = worldToScreen(body.x, body.y);
+                const radius = Math.max(4, body.radius);
+                // 外发光
+                ctx.shadowColor = body.color;
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, radius+2, 0, Math.PI*2);
+                ctx.fillStyle = "rgba(0,0,0,0.2)";
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, radius, 0, Math.PI*2);
+                ctx.fillStyle = body.color;
+                ctx.fill();
+                ctx.shadowBlur = 4;
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, radius*0.65, 0, Math.PI*2);
+                ctx.fillStyle = "#ffffffcc";
+                ctx.fill();
+                // 显示质量文本
+                ctx.font = `bold ${Math.max(12, Math.floor(radius*0.7))}px "Segoe UI"`;
+                ctx.fillStyle = "#fff9e0";
+                ctx.shadowBlur = 2;
+                ctx.fillText(Math.round(body.mass*10)/10, pos.x-8, pos.y-8);
+                // 速度矢量小短线 (装饰)
+                const velMag = Math.hypot(body.vx, body.vy);
+                if(velMag > 0.05) {
+                    const normX = body.vx / velMag;
+                    const normY = body.vy / velMag;
+                    const arrowLen = Math.min(22, radius + velMag*5);
+                    const endX = pos.x + normX * arrowLen;
+                    const endY = pos.y + normY * arrowLen;
+                    ctx.beginPath();
+                    ctx.moveTo(pos.x, pos.y);
+                    ctx.lineTo(endX, endY);
+                    ctx.strokeStyle = "#ffefb0";
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+            }
+            ctx.shadowBlur = 0;
+            // 添加边界警示 (如果物体超出范围过多，但不影响模拟)
+            for(let body of bodies) {
+                if(body.x < WORLD_X_MIN-1.2 || body.x > WORLD_X_MAX+1.2 || body.y < WORLD_Y_MIN-1.2 || body.y > WORLD_Y_MAX+1.2){
+                    ctx.font = "10px monospace";
+                    ctx.fillStyle = "#ffaa66";
+                    ctx.shadowBlur = 0;
+                    ctx.fillText("⚡ 逃逸中", 20, 40);
+                    break;
+                }
+            }
+            ctx.restore();
+        }
+        
+        // 动画循环
+        function animate() {
+            if(!paused) {
+                // 多步防卡顿，但每帧只执行一次物理更新保证平滑
+                stepSimulation();
+            }
+            draw();
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        // 从UI同步质量到实际物体 (且保证视觉半径更新)
+        function syncMassesFromUI() {
+            if(!bodies.length) return;
+            const m1 = parseFloat(massA_slider.value);
+            const m2 = parseFloat(massB_slider.value);
+            const m3 = parseFloat(massC_slider.value);
+            bodies[0].mass = m1;
+            bodies[1].mass = m2;
+            bodies[2].mass = m3;
+            bodies.forEach(b => b.updateVisualRadius());
+            // 动能显示即时更新
+            updateKineticDisplay();
+        }
+        
+        // 同步全局参数
+        function syncGlobalParams() {
+            G = parseFloat(G_slider.value);
+            G_val.innerText = G.toFixed(2);
+            dt = parseFloat(dt_slider.value);
+            dt_val.innerText = dt.toFixed(4);
+            softening = parseFloat(soft_slider.value);
+            soft_val.innerText = softening.toFixed(3);
+            trailMaxLength = parseInt(trailLen_slider.value, 10);
+            trailLen_val.innerText = trailMaxLength;
+            // 限制轨迹长度 (已有的轨迹裁切)
+            for(let body of bodies) {
+                if(body.trail.length > trailMaxLength) {
+                    body.trail = body.trail.slice(-trailMaxLength);
+                }
+            }
+        }
+        
+        // 事件绑定与UI初始化
+        function bindEvents() {
+            G_slider.addEventListener('input', () => { syncGlobalParams(); });
+            dt_slider.addEventListener('input', () => { syncGlobalParams(); });
+            soft_slider.addEventListener('input', () => { syncGlobalParams(); });
+            trailLen_slider.addEventListener('input', () => { syncGlobalParams(); });
+            
+            massA_slider.addEventListener('input', () => {
+                massA_val.innerText = parseFloat(massA_slider.value).toFixed(2);
+                syncMassesFromUI();
+            });
+            massB_slider.addEventListener('input', () => {
+                massB_val.innerText = parseFloat(massB_slider.value).toFixed(2);
+                syncMassesFromUI();
+            });
+            massC_slider.addEventListener('input', () => {
+                massC_val.innerText = parseFloat(massC_slider.value).toFixed(2);
+                syncMassesFromUI();
+            });
+            
+            playPauseBtn.addEventListener('click', () => {
+                paused = !paused;
+                playPauseBtn.innerHTML = paused ? "▶️ 启动" : "⏸️ 暂停";
+            });
+            stepBtn.addEventListener('click', () => {
+                if(paused) {
+                    stepSimulation();
+                    draw();
+                } else {
+                    // 运行中点击步进无意义，但可以临时步进一次保持物理
+                    stepSimulation();
+                    draw();
+                }
+            });
+            resetBtn.addEventListener('click', () => {
+                // 重置时同步当前滑块质量值用于初始化
+                resetSimulation();
+                syncGlobalParams();
+                syncMassesFromUI();  // 确保质量完全同步
+                draw();
+            });
+            clearTrailBtn.addEventListener('click', () => {
+                clearTrails();
+                draw();
+            });
+        }
+        
+        // 初始化全部
+        function init() {
+            bindEvents();
+            // 初始赋值参数
+            syncGlobalParams();
+            // 构建天体
+            bodies = initDefaultBodies();
+            // 根据当前滑块确保质量正确
+            syncMassesFromUI();
+            // 记录初始轨迹
+            bodies.forEach(body => {
+                body.clearTrail();
+                body.addTrail(body.x, body.y, trailMaxLength);
+            });
+            simTime = 0.0;
+            simTimeSpan.innerText = "0.00";
+            updateKineticDisplay();
+            // 启动动画
+            animate();
+        }
+        
+        init();
+    })();
+</script>
+</body>
+</html>

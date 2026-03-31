@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>三体运动模拟器</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            display: flex; 
+            background: #111; 
+            color: #eee; 
+            margin: 0; 
+            padding: 20px; 
+            justify-content: center;
+        }
+        #canvas-container { position: relative; }
+        canvas { 
+            background: #000; 
+            border: 1px solid #333; 
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.05); 
+        }
+        #controls { 
+            margin-left: 30px; 
+            padding: 25px; 
+            background: #222; 
+            border-radius: 8px; 
+            width: 320px; 
+            box-sizing: border-box;
+        }
+        h2 { margin-top: 0; border-bottom: 1px solid #444; padding-bottom: 10px; }
+        .control-group { margin-bottom: 20px; }
+        label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; font-weight: bold;}
+        input[type=range] { width: 100%; cursor: pointer; }
+        button { 
+            padding: 12px; 
+            background: #4CAF50; 
+            color: white; 
+            border: none; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            width: 100%; 
+            font-size: 15px; 
+            font-weight: bold;
+            margin-top: 10px;
+            transition: background 0.3s;
+        }
+        button:hover { background: #45a049; }
+        #btnReset { background: #d9534f; }
+        #btnReset:hover { background: #c9302c; }
+        .info { font-size: 13px; color: #aaa; margin-top: 25px; line-height: 1.5; background: #1a1a1a; padding: 15px; border-radius: 6px;}
+    </style>
+</head>
+<body>
+
+<div id="canvas-container">
+    <canvas id="simCanvas" width="800" height="600"></canvas>
+</div>
+
+<div id="controls">
+    <h2>物理参数面板</h2>
+    
+    <div class="control-group">
+        <label>全局引力常数 (G): <span id="valG">150</span></label>
+        <input type="range" id="paramG" min="10" max="1000" value="150">
+    </div>
+
+    <div class="control-group">
+        <label style="color: #ff6b6b;">🔴 红星质量: <span id="valM1">100</span></label>
+        <input type="range" id="paramM1" min="10" max="1000" value="100">
+    </div>
+
+    <div class="control-group">
+        <label style="color: #4ecdc4;">🟢 绿星质量: <span id="valM2">100</span></label>
+        <input type="range" id="paramM2" min="10" max="1000" value="100">
+    </div>
+
+    <div class="control-group">
+        <label style="color: #4facfe;">🔵 蓝星质量: <span id="valM3">100</span></label>
+        <input type="range" id="paramM3" min="10" max="1000" value="100">
+    </div>
+
+    <button id="btnToggle">暂停 / 继续 ⏯️</button>
+    <button id="btnReset">随机重置坐标与速度 🔄</button>
+
+    <div class="info">
+        <strong>提示：</strong><br>
+        三体系统是一个典型的混沌系统。你可以通过滑动滑块实时改变某一颗星球的质量，或者调整引力常数。<br><br>
+        如果它们飞出了视线范围，点击“随机重置”即可生成一个新的初始状态。
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // 全局变量
+    let G = 150; 
+    let isRunning = true;
+    
+    // 绑定 UI 元素
+    const paramG = document.getElementById('paramG');
+    const paramM1 = document.getElementById('paramM1');
+    const paramM2 = document.getElementById('paramM2');
+    const paramM3 = document.getElementById('paramM3');
+    
+    const valG = document.getElementById('valG');
+    const valM1 = document.getElementById('valM1');
+    const valM2 = document.getElementById('valM2');
+    const valM3 = document.getElementById('valM3');
+
+    // 星体类定义
+    class Body {
+        constructor(x, y, vx, vy, mass, color) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.mass = mass;
+            this.color = color;
+            this.path = []; // 用于保存拖尾轨迹
+        }
+
+        // 计算基础显示半径（质量越大，半径越大）
+        get radius() {
+            return Math.max(3, Math.pow(this.mass, 0.4) * 1.5);
+        }
+
+        update(dt) {
+            this.x += this.vx * dt;
+            this.y += this.vy * dt;
+            
+            // 记录当前位置用于画轨迹线
+            this.path.push({x: this.x, y: this.y});
+            // 限制轨迹长度，避免内存溢出
+            if (this.path.length > 300) {
+                this.path.shift(); 
+            }
+        }
+
+        draw(ctx) {
+            // 绘制轨迹线
+            if (this.path.length > 1) {
+                ctx.beginPath();
+                ctx.moveTo(this.path[0].x, this.path[0].y);
+                for(let i = 1; i < this.path.length; i++) {
+                    ctx.lineTo(this.path[i].x, this.path[i].y);
+                }
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 1.5;
+                ctx.globalAlpha = 0.5;
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+
+            // 绘制星球本体
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.fill();
+            ctx.shadowBlur = 0; // 重置阴影以免影响后续绘制
+        }
+    }
+
+    let bodies = [];
+
+    // 初始化经典的三体互相绕行状态（一种稳定的初始特解近似）
+    function init() {
+        bodies = [
+            new Body(canvas.width/2 - 150, canvas.height/2, 0, 1.5, parseInt(paramM1.value), '#ff6b6b'),
+            new Body(canvas.width/2 + 150, canvas.height/2, 0, -1.5, parseInt(paramM2.value), '#4ecdc4'),
+            new Body(canvas.width/2, canvas.height/2, 0, 0, parseInt(paramM3.value), '#4facfe')
+        ];
+    }
+
+    // 计算万有引力 (核心物理引擎)
+    function calculateGravity() {
+        const dt = 0.015; // 物理步长
+
+        // 计算加速度和速度
+        for (let i = 0; i < bodies.length; i++) {
+            let ax = 0;
+            let ay = 0;
+            
+            for (let j = 0; j < bodies.length; j++) {
+                if (i === j) continue; // 不计算自己对自己的引力
+                
+                let dx = bodies[j].x - bodies[i].x;
+                let dy = bodies[j].y - bodies[i].y;
+                let distSq = dx * dx + dy * dy;
+                let dist = Math.sqrt(distSq);
+                
+                // 引入"软化参数"(Softening parameter)，防止两个天体无限靠近时引力无穷大导致弹射
+                if (dist < 15) dist = 15; 
+                
+                // 根据公式 a = G * M / r^2
+                let a = (G * bodies[j].mass) / (distSq);
+                ax += a * (dx / dist);
+                ay += a * (dy / dist);
+            }
+            
+            bodies[i].vx += ax * dt;
+            bodies[i].vy += ay * dt;
+        }
+
+        // 根据最新速度更新位置
+        for (let i = 0; i < bodies.length; i++) {
+            bodies[i].update(dt);
+        }
+    }
+
+    // 动画循环
+    function loop() {
+        if (!isRunning) return;
+        
+        // 制作残影背景（深空效果）
+        ctx.fillStyle = 'rgba(10, 10, 10, 0.4)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // 为了提高物理模拟的精度，每一帧画面渲染前，进行多次物理计算
+        for(let step = 0; step < 15; step++){
+            calculateGravity();
+        }
+
+        // 绘制所有星体
+        for (let b of bodies) {
+            b.draw(ctx);
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    // 监听滑块参数变化
+    paramG.addEventListener('input', (e) => { G = e.target.value; valG.innerText = G; });
+    
+    paramM1.addEventListener('input', (e) => { bodies[0].mass = parseInt(e.target.value); valM1.innerText = e.target.value; });
+    paramM2.addEventListener('input', (e) => { bodies[1].mass = parseInt(e.target.value); valM2.innerText = e.target.value; });
+    paramM3.addEventListener('input', (e) => { bodies[2].mass = parseInt(e.target.value); valM3.innerText = e.target.value; });
+
+    // 重置按钮逻辑
+    document.getElementById('btnReset').addEventListener('click', () => {
+        const speedBase = 2;
+        const posBase = 200;
+        
+        for (let i=0; i<3; i++) {
+            bodies[i].x = canvas.width/2 + (Math.random()-0.5) * posBase;
+            bodies[i].y = canvas.height/2 + (Math.random()-0.5) * posBase;
+            bodies[i].vx = (Math.random()-0.5) * speedBase;
+            bodies[i].vy = (Math.random()-0.5) * speedBase;
+            bodies[i].path = []; // 清空之前的轨迹
+        }
+        
+        // 清空画布
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    });
+
+    // 暂停/继续按钮逻辑
+    document.getElementById('btnToggle').addEventListener('click', () => {
+        isRunning = !isRunning;
+        if (isRunning) loop(); // 恢复时重新启动循环
+    });
+
+    // 启动模拟器
+    init();
+    loop();
+</script>
+
+</body>
+</html>

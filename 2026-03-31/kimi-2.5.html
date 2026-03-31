@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三体运动模拟器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0a0f;
+            overflow: hidden;
+        }
+        
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+        
+        .slider-thumb::-webkit-slider-thumb {
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: linear-gradient(135deg, #60a5fa, #3b82f6);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+            transition: transform 0.1s;
+        }
+        
+        .slider-thumb::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        
+        .planet-glow {
+            filter: drop-shadow(0 0 8px currentColor);
+        }
+        
+        .trail {
+            opacity: 0.6;
+        }
+        
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; }
+        }
+        
+        .glow-text {
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+        
+        .control-group {
+            transition: all 0.3s ease;
+        }
+        
+        .control-group:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+    </style>
+</head>
+<body class="text-gray-200">
+
+    <!-- 主画布 -->
+    <canvas id="simCanvas" class="fixed inset-0 w-full h-full"></canvas>
+
+    <!-- 标题覆盖层 -->
+    <div class="fixed top-6 left-6 z-10 pointer-events-none">
+        <h1 class="text-4xl font-bold bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent glow-text">
+            三体运动模拟
+        </h1>
+        <p class="text-gray-400 mt-2 text-sm">Three-Body Problem Simulation</p>
+    </div>
+
+    <!-- 控制面板 -->
+    <div class="fixed right-6 top-6 w-80 glass-panel rounded-2xl p-6 z-20 max-h-[90vh] overflow-y-auto">
+        
+        <!-- 播放控制 -->
+        <div class="flex gap-2 mb-6">
+            <button id="playBtn" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-2 px-4 rounded-lg font-semibold transition-all flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                开始
+            </button>
+            <button id="resetBtn" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 px-4 rounded-lg font-semibold transition-all flex items-center justify-center gap-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                重置
+            </button>
+        </div>
+
+        <!-- 预设场景 -->
+        <div class="mb-6">
+            <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">预设场景</label>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="loadPreset('figure8')" class="preset-btn bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2 px-3 text-sm transition-all text-left">
+                    <div class="font-medium text-blue-400">8字形轨道</div>
+                    <div class="text-xs text-gray-500">稳定周期解</div>
+                </button>
+                <button onclick="loadPreset('chaos')" class="preset-btn bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2 px-3 text-sm transition-all text-left">
+                    <div class="font-medium text-purple-400">混沌运动</div>
+                    <div class="text-xs text-gray-500">不可预测</div>
+                </button>
+                <button onclick="loadPreset('lagrange')" class="preset-btn bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2 px-3 text-sm transition-all text-left">
+                    <div class="font-medium text-green-400">拉格朗日点</div>
+                    <div class="text-xs text-gray-500">相对静止</div>
+                </button>
+                <button onclick="loadPreset('collision')" class="preset-btn bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg py-2 px-3 text-sm transition-all text-left">
+                    <div class="font-medium text-red-400">碰撞轨道</div>
+                    <div class="text-xs text-gray-500">高能撞击</div>
+                </button>
+            </div>
+        </div>
+
+        <!-- 物理参数 -->
+        <div class="space-y-4 mb-6">
+            <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">物理参数</label>
+            
+            <div class="control-group p-3 rounded-lg">
+                <div class="flex justify-between mb-2">
+                    <span class="text-sm text-gray-300">引力常数 (G)</span>
+                    <span id="gValue" class="text-sm font-mono text-blue-400">1.0</span>
+                </div>
+                <input type="range" id="gSlider" min="0.1" max="5" step="0.1" value="1" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer slider-thumb">
+            </div>
+
+            <div class="control-group p-3 rounded-lg">
+                <div class="flex justify-between mb-2">
+                    <span class="text-sm text-gray-300">时间流速</span>
+                    <span id="speedValue" class="text-sm font-mono text-blue-400">1.0x</span>
+                </div>
+                <input type="range" id="speedSlider" min="0.1" max="3" step="0.1" value="1" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer slider-thumb">
+            </div>
+
+            <div class="control-group p-3 rounded-lg">
+                <div class="flex justify-between mb-2">
+                    <span class="text-sm text-gray-300">质量倍数</span>
+                    <span id="massValue" class="text-sm font-mono text-blue-400">1.0x</span>
+                </div>
+                <input type="range" id="massSlider" min="0.5" max="3" step="0.1" value="1" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer slider-thumb">
+            </div>
+        </div>
+
+        <!-- 显示设置 -->
+        <div class="space-y-4 mb-6">
+            <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">显示设置</label>
+            
+            <div class="control-group p-3 rounded-lg">
+                <div class="flex justify-between mb-2">
+                    <span class="text-sm text-gray-300">轨迹长度</span>
+                    <span id="trailValue" class="text-sm font-mono text-blue-400">200</span>
+                </div>
+                <input type="range" id="trailSlider" min="0" max="1000" step="50" value="200" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer slider-thumb">
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-lg control-group">
+                <span class="text-sm text-gray-300">显示速度矢量</span>
+                <button id="vectorToggle" class="w-12 h-6 bg-gray-700 rounded-full relative transition-colors duration-300 focus:outline-none">
+                    <div class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition-transform duration-300"></div>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between p-3 rounded-lg control-group">
+                <span class="text-sm text-gray-300">质心参考系</span>
+                <button id="comToggle" class="w-12 h-6 bg-blue-600 rounded-full relative transition-colors duration-300 focus:outline-none">
+                    <div class="w-4 h-4 bg-white rounded-full absolute top-1 right-1 transition-transform duration-300"></div>
+                </button>
+            </div>
+        </div>
+
+        <!-- 天体参数 -->
+        <div class="space-y-3">
+            <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider">天体颜色</label>
+            <div class="grid grid-cols-3 gap-2">
+                <div class="text-center">
+                    <div class="w-8 h-8 rounded-full bg-red-500 mx-auto mb-1 shadow-lg shadow-red-500/50"></div>
+                    <span class="text-xs text-gray-400">天体 A</span>
+                </div>
+                <div class="text-center">
+                    <div class="w-8 h-8 rounded-full bg-blue-500 mx-auto mb-1 shadow-lg shadow-blue-500/50"></div>
+                    <span class="text-xs text-gray-400">天体 B</span>
+                </div>
+                <div class="text-center">
+                    <div class="w-8 h-8 rounded-full bg-yellow-400 mx-auto mb-1 shadow-lg shadow-yellow-400/50"></div>
+                    <span class="text-xs text-gray-400">天体 C</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 统计信息 -->
+        <div class="mt-6 pt-6 border-t border-gray-700 space-y-2 text-xs text-gray-500 font-mono">
+            <div class="flex justify-between">
+                <span>系统总能量:</span>
+                <span id="totalEnergy" class="text-gray-300">--</span>
+            </div>
+            <div class="flex justify-between">
+                <span>模拟时间:</span>
+                <span id="simTime" class="text-gray-300">0.0s</span>
+            </div>
+            <div class="flex justify-between">
+                <span>帧率:</span>
+                <span id="fps" class="text-gray-300">60 FPS</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 提示信息 -->
+    <div class="fixed bottom-6 left-6 glass-panel rounded-lg px-4 py-3 text-sm text-gray-400 max-w-md">
+        <div class="flex items-start gap-3">
+            <svg class="w-5 h-5 text-blue-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <div>
+                <p class="text-gray-300 font-medium mb-1">操作提示</p>
+                <p class="text-xs leading-relaxed">点击并拖动天体可调整位置，双击空白处添加新天体。滚轮缩放视图，拖拽空白处平移。</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 物理引擎
+        class Body {
+            constructor(x, y, vx, vy, mass, color, radius) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.mass = mass;
+                this.color = color;
+                this.radius = radius || Math.sqrt(mass) * 5;
+                this.trail = [];
+                this.fx = 0;
+                this.fy = 0;
+            }
+        }
+
+        class ThreeBodySimulation {
+            constructor() {
+                this.canvas = document.getElementById('simCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.bodies = [];
+                this.G = 1.0;
+                this.dt = 0.016;
+                this.timeScale = 1.0;
+                this.massScale = 1.0;
+                this.trailLength = 200;
+                this.showVectors = false;
+                this.centerOfMass = true;
+                this.running = false;
+                this.simulationTime = 0;
+                this.lastFrameTime = 0;
+                this.fps = 60;
+                
+                // 视图控制
+                this.scale = 1;
+                this.offsetX = 0;
+                this.offsetY = 0;
+                this.isDragging = false;
+                this.dragBody = null;
+                this.lastMouseX = 0;
+                this.lastMouseY = 0;
+                
+                this.resize();
+                this.initEvents();
+                this.loadPreset('figure8');
+                this.animate();
+            }
+
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                this.centerX = this.canvas.width / 2;
+                this.centerY = this.canvas.height / 2;
+            }
+
+            initEvents() {
+                window.addEventListener('resize', () => this.resize());
+                
+                // 鼠标控制
+                this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
+                this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
+                this.canvas.addEventListener('mouseup', () => this.handleMouseUp());
+                this.canvas.addEventListener('wheel', (e) => this.handleWheel(e));
+                this.canvas.addEventListener('dblclick', (e) => this.handleDoubleClick(e));
+            }
+
+            handleMouseDown(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left - this.centerX - this.offsetX) / this.scale;
+                const y = (e.clientY - rect.top - this.centerY - this.offsetY) / this.scale;
+                
+                // 检查是否点击了天体
+                for (let body of this.bodies) {
+                    const dist = Math.sqrt((x - body.x) ** 2 + (y - body.y) ** 2);
+                    if (dist < body.radius * 2) {
+                        this.dragBody = body;
+                        this.isDragging = true;
+                        return;
+                    }
+                }
+                
+                // 否则开始平移
+                this.isDragging = true;
+                this.lastMouseX = e.clientX;
+                this.lastMouseY = e.clientY;
+            }
+
+            handleMouseMove(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left - this.centerX - this.offsetX) / this.scale;
+                const y = (e.clientY - rect.top - this.centerY - this.offsetY) / this.scale;
+                
+                if (this.dragBody) {
+                    this.dragBody.x = x;
+                    this.dragBody.y = y;
+                    this.dragBody.vx = 0;
+                    this.dragBody.vy = 0;
+                    this.dragBody.trail = [];
+                } else if (this.isDragging) {
+                    this.offsetX += e.clientX - this.lastMouseX;
+                    this.offsetY += e.clientY - this.lastMouseY;
+                    this.lastMouseX = e.clientX;
+                    this.lastMouseY = e.clientY;
+                }
+            }
+
+            handleMouseUp() {
+                this.isDragging = false;
+                this.dragBody = null;
+            }
+
+            handleWheel(e) {
+                e.preventDefault();
+                const zoomSpeed = 0.1;
+                const delta = e.deltaY > 0 ? 1 - zoomSpeed : 1 + zoomSpeed;
+                this.scale *= delta;
+                this.scale = Math.max(0.1, Math.min(5, this.scale));
+            }
+
+            handleDoubleClick(e) {
+                const rect = this.canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left - this.centerX - this.offsetX) / this.scale;
+                const y = (e.clientY - rect.top - this.centerY - this.offsetY) / this.scale;
+                
+                const colors = ['#ef4444', '#3b82f6', '#eab308', '#10b981', '#8b5cf6', '#ec4899'];
+                const color = colors[this.bodies.length % colors.length];
+                this.bodies.push(new Body(x, y, 0, 0, 10 * this.massScale, color));
+            }
+
+            loadPreset(type) {
+                this.bodies = [];
+                this.simulationTime = 0;
+                
+                switch(type) {
+                    case 'figure8':
+                        // 著名的8字形周期解
+                        this.bodies = [
+                            new Body(0.97000436, -0.24308753, 0.466203685, 0.43236573, 10, '#ef4444'),
+                            new Body(-0.97000436, 0.24308753, 0.466203685, 0.43236573, 10, '#3b82f6'),
+                            new Body(0, 0, -0.93240737, -0.86473146, 10, '#eab308')
+                        ];
+                        break;
+                        
+                    case 'chaos':
+                        // 混沌初始条件
+                        this.bodies = [
+                            new Body(-100, 0, 0, -50, 15, '#ef4444'),
+                            new Body(100, 0, 0, 50, 15, '#3b82f6'),
+                            new Body(0, 150, 80, 0, 20, '#eab308')
+                        ];
+                        break;
+                        
+                    case 'lagrange':
+                        // 拉格朗日点近似
+                        this.bodies = [
+                            new Body(0, 0, 0, 0, 100, '#ef4444'),
+                            new Body(200, 0, 0, Math.sqrt(this.G * 100 / 200), 1, '#3b82f6'),
+                            new Body(-100, 173, 0, -Math.sqrt(this.G * 100 / 200), 1, '#eab308')
+                        ];
+                        break;
+                        
+                    case 'collision':
+                        // 碰撞轨道
+                        this.bodies = [
+                            new Body(-200, 100, 30, -10, 20, '#ef4444'),
+                            new Body(200, -100, -20, 15, 25, '#3b82f6'),
+                            new Body(0, 200, 10, -40, 15, '#eab308')
+                        ];
+                        break;
+                }
+                
+                // 应用质量缩放
+                this.bodies.forEach(b => b.mass *= this.massScale);
+            }
+
+            computeForces() {
+                // 重置力
+                this.bodies.forEach(b => { b.fx = 0; b.fy = 0; });
+                
+                // 计算引力
+                for (let i = 0; i < this.bodies.length; i++) {
+                    for (let j = i + 1; j < this.bodies.length; j++) {
+                        const b1 = this.bodies[i];
+                        const b2 = this.bodies[j];
+                        
+                        const dx = b2.x - b1.x;
+                        const dy = b2.y - b1.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (dist < 1) continue; // 防止除零
+                        
+                        const F = this.G * b1.mass * b2.mass / (dist * dist);
+                        const fx = F * dx / dist;
+                        const fy = F * dy / dist;
+                        
+                        b1.fx += fx;
+                        b1.fy += fy;
+                        b2.fx -= fx;
+                        b2.fy -= fy;
+                    }
+                }
+            }
+
+            integrate() {
+                const dt = this.dt * this.timeScale;
+                
+                this.bodies.forEach(b => {
+                    // 加速度
+                    const ax = b.fx / b.mass;
+                    const ay = b.fy / b.mass;
+                    
+                    // 速度Verlet积分（更稳定）
+                    b.vx += ax * dt;
+                    b.vy += ay * dt;
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+                    
+                    // 记录轨迹
+                    if (this.running && this.trailLength > 0) {
+                        b.trail.push({x: b.x, y: b.y});
+                        if (b.trail.length > this.trailLength) {
+                            b.trail.shift();
+                        }
+                    }
+                });
+                
+                this.simulationTime += dt;
+            }
+
+            getCenterOfMass() {
+                let totalMass = 0;
+                let cx = 0, cy = 0;
+                this.bodies.forEach(b => {
+                    totalMass += b.mass;
+                    cx += b.x * b.mass;
+                    cy += b.y * b.mass;
+                });
+                return { x: cx / totalMass, y: cy / totalMass };
+            }
+
+            draw() {
+                // 清空画布（带拖尾效果）
+                this.ctx.fillStyle = 'rgba(10, 10, 15, 0.3)';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                this.ctx.save();
+                this.ctx.translate(this.centerX + this.offsetX, this.centerY + this.offsetY);
+                this.ctx.scale(this.scale, this.scale);
+                
+                // 计算质心偏移
+                let comX = 0, comY = 0;
+                if (this.centerOfMass) {
+                    const com = this.getCenterOfMass();
+                    comX = com.x;
+                    comY = com.y;
+                }
+                
+                // 绘制轨迹
+                this.bodies.forEach(b => {
+                    if (b.trail.length < 2) return;
+                    
+                    this.ctx.beginPath();
+                    this.ctx.strokeStyle = b.color;
+                    this.ctx.lineWidth = 2 / this.scale;
+                    
+                    for (let i = 0; i < b.trail.length; i++) {
+                        const point = b.trail[i];
+                        const x = point.x - comX;
+                        const y = point.y - comY;
+                        
+                        if (i === 0) {
+                            this.ctx.moveTo(x, y);
+                        } else {
+                            this.ctx.lineTo(x, y);
+                        }
+                    }
+                    
+                    this.ctx.globalAlpha = 0.6;
+                    this.ctx.stroke();
+                    this.ctx.globalAlpha = 1;
+                });
+                
+                // 绘制速度矢量
+                if (this.showVectors) {
+                    this.bodies.forEach(b => {
+                        this.ctx.beginPath();
+                        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                        this.ctx.lineWidth = 1 / this.scale;
+                        this.ctx.moveTo(b.x - comX, b.y - comY);
+                        this.ctx.lineTo(b.x - comX + b.vx * 2, b.y - comY + b.vy * 2);
+                        this.ctx.stroke();
+                    });
+                }
+                
+                // 绘制天体
+                this.bodies.forEach(b => {
+                    const x = b.x - comX;
+                    const y = b.y - comY;
+                    
+                    // 发光效果
+                    const gradient = this.ctx.createRadialGradient(x, y, 0, x, y, b.radius * 2);
+                    gradient.addColorStop(0, b.color);
+                    gradient.addColorStop(0.5, b.color + '80');
+                    gradient.addColorStop(1, 'transparent');
+                    
+                    this.ctx.fillStyle = gradient;
+                    this.ctx.beginPath();
+                    this.ctx.arc(x, y, b.radius * 2, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // 实体核心
+                    this.ctx.fillStyle = b.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(x, y, b.radius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // 高光
+                    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                    this.ctx.beginPath();
+                    this.ctx.arc(x - b.radius * 0.3, y - b.radius * 0.3, b.radius * 0.4, 0, Math.PI * 2);
+                    this.ctx.fill();
+                });
+                
+                this.ctx.restore();
+            }
+
+            calculateEnergy() {
+                let kinetic = 0;
+                let potential = 0;
+                
+                this.bodies.forEach(b => {
+                    kinetic += 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy);
+                });
+                
+                for (let i = 0; i < this.bodies.length; i++) {
+                    for (let j = i + 1; j < this.bodies.length; j++) {
+                        const b1 = this.bodies[i];
+                        const b2 = this.bodies[j];
+                        const dx = b2.x - b1.x;
+                        const dy = b2.y - b1.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist > 0) {
+                            potential -= this.G * b1.mass * b2.mass / dist;
+                        }
+                    }
+                }
+                
+                return kinetic + potential;
+            }
+
+            animate() {
+                const now = performance.now();
+                const delta = now - this.lastFrameTime;
+                this.lastFrameTime = now;
+                
+                // 计算FPS
+                if (delta > 0) {
+                    this.fps = Math.round(1000 / delta);
+                }
+                
+                if (this.running && !this.dragBody) {
+                    this.computeForces();
+                    this.integrate();
+                }
+                
+                this.draw();
+                this.updateStats();
+                
+                requestAnimationFrame(() => this.animate());
+            }
+
+            updateStats() {
+                document.getElementById('simTime').textContent = this.simulationTime.toFixed(1) + 's';
+                document.getElementById('fps').textContent = this.fps + ' FPS';
+                
+                if (this.bodies.length > 0) {
+                    const energy = this.calculateEnergy();
+                    document.getElementById('totalEnergy').textContent = energy.toExponential(2);
+                }
+            }
+
+            toggle() {
+                this.running = !this.running;
+                return this.running;
+            }
+
+            reset() {
+                this.running = false;
+                this.loadPreset('figure8');
+            }
+        }
+
+        // 初始化模拟
+        const sim = new ThreeBodySimulation();
+
+        // UI控制
+        document.getElementById('playBtn').addEventListener('click', function() {
+            const running = sim.toggle();
+            this.innerHTML = running ? 
+                '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> 暂停' : 
+                '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> 开始';
+            this.classList.toggle('bg-blue-600');
+            this.classList.toggle('bg-yellow-600');
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            sim.reset();
+            const btn = document.getElementById('playBtn');
+            btn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> 开始';
+            btn.classList.add('bg-blue-600');
+            btn.classList.remove('bg-yellow-600');
+        });
+
+        // 滑块控制
+        document.getElementById('gSlider').addEventListener('input', (e) => {
+            sim.G = parseFloat(e.target.value);
+            document.getElementById('gValue').textContent = sim.G.toFixed(1);
+        });
+
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            sim.timeScale = parseFloat(e.target.value);
+            document.getElementById('speedValue').textContent = sim.timeScale.toFixed(1) + 'x';
+        });
+
+        document.getElementById('massSlider').addEventListener('input', (e) => {
+            const newScale = parseFloat(e.target.value);
+            const ratio = newScale / sim.massScale;
+            sim.bodies.forEach(b => b.mass *= ratio);
+            sim.massScale = newScale;
+            document.getElementById('massValue').textContent = newScale.toFixed(1) + 'x';
+        });
+
+        document.getElementById('trailSlider').addEventListener('input', (e) => {
+            sim.trailLength = parseInt(e.target.value);
+            document.getElementById('trailValue').textContent = sim.trailLength;
+        });
+
+        // 切换按钮
+        document.getElementById('vectorToggle').addEventListener('click', function() {
+            sim.showVectors = !sim.showVectors;
+            const dot = this.querySelector('div');
+            if (sim.showVectors) {
+                this.classList.remove('bg-gray-700');
+                this.classList.add('bg-blue-600');
+                dot.style.transform = 'translateX(24px)';
+            } else {
+                this.classList.add('bg-gray-700');
+                this.classList.remove('bg-blue-600');
+                dot.style.transform = 'translateX(0)';
+            }
+        });
+
+        document.getElementById('comToggle').addEventListener('click', function() {
+            sim.centerOfMass = !sim.centerOfMass;
+            const dot = this.querySelector('div');
+            if (sim.centerOfMass) {
+                this.classList.remove('bg-gray-700');
+                this.classList.add('bg-blue-600');
+                dot.style.right = '4px';
+                dot.style.left = 'auto';
+            } else {
+                this.classList.add('bg-gray-700');
+                this.classList.remove('bg-blue-600');
+                dot.style.right = 'auto';
+                dot.style.left = '4px';
+            }
+        });
+
+        // 预设加载
+        function loadPreset(type) {
+            sim.loadPreset(type);
+            sim.running = false;
+            const btn = document.getElementById('playBtn');
+            btn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> 开始';
+            btn.classList.add('bg-blue-600');
+            btn.classList.remove('bg-yellow-600');
+        }
+
+        // 初始化矢量按钮状态
+        document.getElementById('vectorToggle').querySelector('div').style.transform = 'translateX(0)';
+    </script>
+</body>
+</html>

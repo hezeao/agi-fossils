@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三体运动模拟器 (Three-Body Simulation)</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --text-color: #e2e8f0;
+            --accent-color: #38bdf8;
+            --input-bg: #334155;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        /* 画布区域 */
+        #canvas-container {
+            flex-grow: 1;
+            position: relative;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* 控制面板 */
+        #controls {
+            width: 380px;
+            background-color: var(--panel-bg);
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        h2 { margin-top: 0; color: var(--accent-color); font-size: 1.2rem; border-bottom: 1px solid #334155; padding-bottom: 10px;}
+        h3 { margin: 10px 0 5px; font-size: 1rem; color: #94a3b8; }
+
+        .control-group {
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 8px;
+            border-left: 3px solid;
+        }
+
+        .body-1 { border-color: #ff4757; }
+        .body-2 { border-color: #2ed573; }
+        .body-3 { border-color: #ffa502; }
+
+        .input-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 5px;
+        }
+
+        label {
+            font-size: 0.8rem;
+            color: #cbd5e1;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        input[type="number"], input[type="range"] {
+            width: 100%;
+            background-color: var(--input-bg);
+            border: 1px solid #475569;
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        
+        input[type="number"]:focus {
+            outline: 1px solid var(--accent-color);
+        }
+
+        .btn-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: #0f172a;
+            border: none;
+            padding: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+        button.secondary { background-color: #475569; color: white; }
+        button.danger { background-color: #ef4444; color: white; }
+
+        .stats {
+            font-size: 0.8rem;
+            color: #64748b;
+            margin-top: auto;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container">
+        <canvas id="simCanvas"></canvas>
+    </div>
+
+    <div id="controls">
+        <h2>三体运动模拟</h2>
+        
+        <div class="btn-group">
+            <button id="btn-pause">暂停 / 继续</button>
+            <button id="btn-reset" class="secondary">重置</button>
+        </div>
+        <div class="btn-group">
+            <button id="btn-preset-8" class="secondary">预设：八字稳定</button>
+            <button id="btn-preset-random" class="secondary">预设：随机混沌</button>
+        </div>
+        <button id="btn-clear-trails" class="danger" style="margin-top:5px;">清除轨迹</button>
+
+        <hr style="border: 0; border-top: 1px solid #334155; width: 100%;">
+
+        <!-- 天体 1 设置 -->
+        <div class="control-group body-1">
+            <h3>天体 1 (红色)</h3>
+            <div class="input-row">
+                <div>
+                    <label>质量 (Mass)</label>
+                    <input type="number" id="m1" step="0.1" value="100">
+                </div>
+                <div>
+                    <label>大小 (Size)</label>
+                    <input type="range" id="s1" min="2" max="20" value="8">
+                </div>
+            </div>
+            <div class="input-row">
+                <div><label>位置 X</label><input type="number" id="x1" step="1"></div>
+                <div><label>位置 Y</label><input type="number" id="y1" step="1"></div>
+            </div>
+            <div class="input-row">
+                <div><label>速度 VX</label><input type="number" id="vx1" step="0.1"></div>
+                <div><label>速度 VY</label><input type="number" id="vy1" step="0.1"></div>
+            </div>
+        </div>
+
+        <!-- 天体 2 设置 -->
+        <div class="control-group body-2">
+            <h3>天体 2 (绿色)</h3>
+            <div class="input-row">
+                <div>
+                    <label>质量 (Mass)</label>
+                    <input type="number" id="m2" step="0.1" value="100">
+                </div>
+                <div>
+                    <label>大小 (Size)</label>
+                    <input type="range" id="s2" min="2" max="20" value="8">
+                </div>
+            </div>
+            <div class="input-row">
+                <div><label>位置 X</label><input type="number" id="x2" step="1"></div>
+                <div><label>位置 Y</label><input type="number" id="y2" step="1"></div>
+            </div>
+            <div class="input-row">
+                <div><label>速度 VX</label><input type="number" id="vx2" step="0.1"></div>
+                <div><label>速度 VY</label><input type="number" id="vy2" step="0.1"></div>
+            </div>
+        </div>
+
+        <!-- 天体 3 设置 -->
+        <div class="control-group body-3">
+            <h3>天体 3 (橙色)</h3>
+            <div class="input-row">
+                <div>
+                    <label>质量 (Mass)</label>
+                    <input type="number" id="m3" step="0.1" value="100">
+                </div>
+                <div>
+                    <label>大小 (Size)</label>
+                    <input type="range" id="s3" min="2" max="20" value="8">
+                </div>
+            </div>
+            <div class="input-row">
+                <div><label>位置 X</label><input type="number" id="x3" step="1"></div>
+                <div><label>位置 Y</label><input type="number" id="y3" step="1"></div>
+            </div>
+            <div class="input-row">
+                <div><label>速度 VX</label><input type="number" id="vx3" step="0.1"></div>
+                <div><label>速度 VY</label><input type="number" id="vy3" step="0.1"></div>
+            </div>
+        </div>
+        
+        <div class="stats">
+            引力常数 G = 0.5 (模拟单位)<br>
+            时间步长 dt = 0.2
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // 模拟参数
+    const G = 0.5; 
+    const DT = 0.2; // 时间步长
+    const TRAIL_LENGTH = 300; // 轨迹长度
+
+    let isRunning = true;
+    let width, height, centerX, centerY;
+
+    // 天体类
+    class Body {
+        constructor(id, mass, x, y, vx, vy, color, size) {
+            this.id = id;
+            this.mass = mass;
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.color = color;
+            this.size = size;
+            this.trail = [];
+        }
+
+        updatePosition() {
+            this.x += this.vx * DT;
+            this.y += this.vy * DT;
+
+            // 记录轨迹
+            this.trail.push({x: this.x, y: this.y});
+            if (this.trail.length > TRAIL_LENGTH) {
+                this.trail.shift();
+            }
+        }
+
+        draw(ctx) {
+            // 绘制轨迹
+            if (this.trail.length > 1) {
+                ctx.beginPath();
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 1;
+                ctx.globalAlpha = 0.4;
+                ctx.moveTo(centerX + this.trail[0].x, centerY - this.trail[0].y); // Y 轴翻转以匹配屏幕坐标
+                for (let i = 1; i < this.trail.length; i++) {
+                    ctx.lineTo(centerX + this.trail[i].x, centerY - this.trail[i].y);
+                }
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+
+            // 绘制天体
+            ctx.beginPath();
+            ctx.arc(centerX + this.x, centerY - this.y, this.size, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            
+            // 发光效果
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    let bodies = [];
+
+    // 初始化画布尺寸
+    function resize() {
+        width = canvas.width = document.getElementById('canvas-container').clientWidth;
+        height = canvas.height = document.getElementById('canvas-container').clientHeight;
+        centerX = width / 2;
+        centerY = height / 2;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // 物理引擎核心：计算引力并更新速度
+    function updatePhysics() {
+        if (!isRunning) return;
+
+        // 1. 计算所有物体之间的力
+        for (let i = 0; i < bodies.length; i++) {
+            for (let j = i + 1; j < bodies.length; j++) {
+                const b1 = bodies[i];
+                const b2 = bodies[j];
+
+                const dx = b2.x - b1.x;
+                const dy = b2.y - b1.y;
+                const distSq = dx * dx + dy * dy;
+                const dist = Math.sqrt(distSq);
+
+                // 防止除以零或距离过近导致力无穷大 (软化参数)
+                const softening = 5.0; 
+                const force = (G * b1.mass * b2.mass) / (distSq + softening);
+
+                const fx = force * (dx / dist);
+                const fy = force * (dy / dist);
+
+                // F = ma => a = F/m
+                b1.vx += (fx / b1.mass) * DT;
+                b1.vy += (fy / b1.mass) * DT;
+                b2.vx -= (fx / b2.mass) * DT;
+                b2.vy -= (fy / b2.mass) * DT;
+            }
+        }
+
+        // 2. 更新位置
+        bodies.forEach(b => b.updatePosition());
+    }
+
+    // 渲染循环
+    function loop() {
+        // 清空画布 (带一点透明度实现残影效果，可选，这里用完全清空)
+        ctx.fillStyle = '#0f172a'; 
+        ctx.fillRect(0, 0, width, height);
+
+        // 绘制网格背景 (可选)
+        drawGrid();
+
+        updatePhysics();
+        bodies.forEach(b => b.draw(ctx));
+
+        requestAnimationFrame(loop);
+    }
+
+    function drawGrid() {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        // 简单的中心十字
+        ctx.moveTo(centerX, 0); ctx.lineTo(centerX, height);
+        ctx.moveTo(0, centerY); ctx.lineTo(width, centerY);
+        ctx.stroke();
+    }
+
+    // --- UI 交互逻辑 ---
+
+    function readInputs() {
+        // 从输入框读取数据并更新对象
+        const ids = [1, 2, 3];
+        ids.forEach(i => {
+            bodies[i-1].mass = parseFloat(document.getElementById(`m${i}`).value);
+            bodies[i-1].size = parseFloat(document.getElementById(`s${i}`).value);
+            bodies[i-1].x = parseFloat(document.getElementById(`x${i}`).value);
+            bodies[i-1].y = parseFloat(document.getElementById(`y${i}`).value);
+            bodies[i-1].vx = parseFloat(document.getElementById(`vx${i}`).value);
+            bodies[i-1].vy = parseFloat(document.getElementById(`vy${i}`).value);
+        });
+    }
+
+    function syncInputs() {
+        // 将对象数据写回输入框
+        const ids = [1, 2, 3];
+        ids.forEach(i => {
+            document.getElementById(`m${i}`).value = bodies[i-1].mass;
+            document.getElementById(`s${i}`).value = bodies[i-1].size;
+            document.getElementById(`x${i}`).value = bodies[i-1].x.toFixed(1);
+            document.getElementById(`y${i}`).value = bodies[i-1].y.toFixed(1);
+            document.getElementById(`vx${i}`).value = bodies[i-1].vx.toFixed(2);
+            document.getElementById(`vy${i}`).value = bodies[i-1].vy.toFixed(2);
+        });
+    }
+
+    // 监听输入变化
+    document.querySelectorAll('input').forEach(input => {
+        input.addEventListener('input', readInputs);
+        input.addEventListener('change', readInputs);
+    });
+
+    // 按钮事件
+    document.getElementById('btn-pause').addEventListener('click', () => {
+        isRunning = !isRunning;
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+        bodies.forEach(b => {
+            b.trail = [];
+            // 重新读取位置以重置
+            readInputs(); 
+        });
+    });
+
+    document.getElementById('btn-clear-trails').addEventListener('click', () => {
+        bodies.forEach(b => b.trail = []);
+    });
+
+    // 预设：著名的八字形稳定解 (Figure-8)
+    document.getElementById('btn-preset-8').addEventListener('click', () => {
+        // 这些是经过计算的特定初始条件
+        const p1 = 0.97000436;
+        const p2 = -0.24308753;
+        const v1 = 0.4662036850;
+        const v2 = 0.4323657300;
+        const v3 = -2 * v1; // 动量守恒
+        const v4 = -2 * v2;
+
+        bodies[0] = new Body(1, 100, p1 * 200, p2 * 200, v1, v2, '#ff4757', 8);
+        bodies[1] = new Body(2, 100, -p1 * 200, -p2 * 200, v1, v2, '#2ed573', 8);
+        bodies[2] = new Body(3, 100, 0, 0, v3, v4, '#ffa502', 8);
+        
+        syncInputs();
+    });
+
+    // 预设：随机
+    document.getElementById('btn-preset-random').addEventListener('click', () => {
+        const rand = (min, max) => Math.random() * (max - min) + min;
+        bodies[0] = new Body(1, rand(50, 150), rand(-200, 200), rand(-200, 200), rand(-1, 1), rand(-1, 1), '#ff4757', 8);
+        bodies[1] = new Body(2, rand(50, 150), rand(-200, 200), rand(-200, 200), rand(-1, 1), rand(-1, 1), '#2ed573', 8);
+        bodies[2] = new Body(3, rand(50, 150), rand(-200, 200), rand(-200, 200), rand(-1, 1), rand(-1, 1), '#ffa502', 8);
+        syncInputs();
+    });
+
+    // 初始化
+    document.getElementById('btn-preset-8').click(); // 默认加载八字形
+    loop();
+
+</script>
+</body>
+</html>

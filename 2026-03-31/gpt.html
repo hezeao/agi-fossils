@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three Body Simulation</title>
+<style>
+  body { margin:0; font-family: Arial; background:#0b0f1a; color:#fff; }
+  #controls { padding:10px; background:#111827; display:flex; gap:10px; flex-wrap:wrap; }
+  label { font-size:12px; }
+  input { width:60px; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<div id="controls">
+  <div>
+    <label>Mass 1</label><br>
+    <input id="m1" type="number" value="10">
+  </div>
+  <div>
+    <label>Mass 2</label><br>
+    <input id="m2" type="number" value="10">
+  </div>
+  <div>
+    <label>Mass 3</label><br>
+    <input id="m3" type="number" value="10">
+  </div>
+  <div>
+    <label>Speed</label><br>
+    <input id="speed" type="number" step="0.01" value="0.5">
+  </div>
+  <button onclick="resetSim()">Reset</button>
+</div>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+resize();
+window.addEventListener('resize', resize);
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight - document.getElementById('controls').offsetHeight;
+}
+
+let bodies;
+const G = 0.1;
+
+function resetSim() {
+  bodies = [
+    {x: canvas.width/2 - 100, y: canvas.height/2, vx: 0, vy: 1, m: +m1.value, color:'red'},
+    {x: canvas.width/2 + 100, y: canvas.height/2, vx: 0, vy: -1, m: +m2.value, color:'green'},
+    {x: canvas.width/2, y: canvas.height/2 - 100, vx: 1, vy: 0, m: +m3.value, color:'blue'}
+  ];
+}
+
+function update() {
+  const dt = +speed.value;
+  for (let i=0;i<bodies.length;i++) {
+    let ax=0, ay=0;
+    for (let j=0;j<bodies.length;j++) {
+      if (i===j) continue;
+      const dx = bodies[j].x - bodies[i].x;
+      const dy = bodies[j].y - bodies[i].y;
+      const dist = Math.sqrt(dx*dx + dy*dy) + 0.1;
+      const force = G * bodies[j].m / (dist*dist);
+      ax += force * dx/dist;
+      ay += force * dy/dist;
+    }
+    bodies[i].vx += ax * dt;
+    bodies[i].vy += ay * dt;
+  }
+
+  for (let b of bodies) {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+  }
+}
+
+function draw() {
+  ctx.fillStyle = 'rgba(11,15,26,0.4)';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  for (let b of bodies) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, Math.cbrt(b.m)*2, 0, Math.PI*2);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetSim();
+loop();
+</script>
+</body>
+</html>
