@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三体运动模拟</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root {
+            --bg: #060a14;
+            --panel: rgba(10, 15, 30, 0.9);
+            --panel-border: rgba(255,255,255,0.07);
+            --text: #c8cee0;
+            --text-bright: #eef0f8;
+            --muted: #5a6280;
+            --body1: #FF6B35;
+            --body2: #00E5A0;
+            --body3: #FF3D8E;
+            --slider-track: rgba(255,255,255,0.08);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Noto Sans SC', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        canvas#simCanvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            cursor: grab;
+        }
+        canvas#simCanvas:active { cursor: grabbing; }
+
+        /* 信息面板 - 左上角 */
+        .info-overlay {
+            position: fixed;
+            top: 20px; left: 24px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .info-overlay h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 900;
+            font-size: 28px;
+            letter-spacing: 3px;
+            color: var(--text-bright);
+            margin-bottom: 8px;
+        }
+        .info-overlay h1 span {
+            background: linear-gradient(135deg, var(--body1), var(--body3));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .info-stats {
+            display: flex; gap: 20px;
+            font-size: 12px;
+            font-weight: 300;
+            color: var(--muted);
+            letter-spacing: 0.5px;
+        }
+        .info-stats .val { color: var(--text); font-weight: 500; }
+
+        /* 控制面板 - 右侧 */
+        .panel-toggle {
+            position: fixed;
+            top: 20px; right: 20px;
+            z-index: 20;
+            width: 42px; height: 42px;
+            border-radius: 12px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            backdrop-filter: blur(20px);
+            color: var(--text);
+            font-size: 18px;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.3s;
+        }
+        .panel-toggle:hover { background: rgba(20,28,50,0.95); }
+
+        .control-panel {
+            position: fixed;
+            top: 0; right: 0;
+            width: 320px; height: 100vh;
+            background: var(--panel);
+            border-left: 1px solid var(--panel-border);
+            backdrop-filter: blur(30px);
+            z-index: 15;
+            overflow-y: auto;
+            padding: 70px 20px 30px;
+            transform: translateX(0);
+            transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+        }
+        .control-panel.hidden {
+            transform: translateX(100%);
+        }
+        .control-panel::-webkit-scrollbar { width: 4px; }
+        .control-panel::-webkit-scrollbar-track { background: transparent; }
+        .control-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+        .section-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 14px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--panel-border);
+        }
+
+        .param-group {
+            margin-bottom: 22px;
+        }
+
+        .param-row {
+            margin-bottom: 12px;
+        }
+        .param-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            margin-bottom: 6px;
+            color: var(--text);
+        }
+        .param-label .name { font-weight: 400; }
+        .param-label .value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 11px;
+            font-weight: 400;
+            color: var(--text-bright);
+            min-width: 40px;
+            text-align: right;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: var(--slider-track);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px; height: 14px;
+            border-radius: 50%;
+            background: var(--text-bright);
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(255,255,255,0.3);
+            transition: transform 0.15s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .body1-slider::-webkit-slider-thumb { background: var(--body1) !important; box-shadow: 0 0 8px rgba(255,107,53,0.4) !important; }
+        .body2-slider::-webkit-slider-thumb { background: var(--body2) !important; box-shadow: 0 0 8px rgba(0,229,160,0.4) !important; }
+        .body3-slider::-webkit-slider-thumb { background: var(--body3) !important; box-shadow: 0 0 8px rgba(255,61,142,0.4) !important; }
+
+        select {
+            width: 100%;
+            padding: 8px 12px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            color: var(--text-bright);
+            font-family: 'Noto Sans SC', sans-serif;
+            font-size: 13px;
+            cursor: pointer;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        select:focus { border-color: rgba(255,255,255,0.2); }
+        select option { background: #0f1525; color: var(--text); }
+
+        .btn-row {
+            display: flex; gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 10px 0;
+            border-radius: 10px;
+            border: 1px solid var(--panel-border);
+            background: rgba(255,255,255,0.04);
+            color: var(--text);
+            font-size: 13px;
+            font-family: 'Noto Sans SC', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+        }
+        .btn:hover { background: rgba(255,255,255,0.08); color: var(--text-bright); }
+        .btn.primary {
+            background: linear-gradient(135deg, rgba(255,107,53,0.2), rgba(255,61,142,0.2));
+            border-color: rgba(255,107,53,0.3);
+            color: var(--text-bright);
+        }
+        .btn.primary:hover {
+            background: linear-gradient(135deg, rgba(255,107,53,0.3), rgba(255,61,142,0.3));
+        }
+
+        .toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            font-size: 12px;
+        }
+        .toggle-switch {
+            width: 36px; height: 20px;
+            border-radius: 10px;
+            background: var(--slider-track);
+            cursor: pointer;
+            position: relative;
+            transition: background 0.3s;
+        }
+        .toggle-switch.active {
+            background: rgba(0,229,160,0.3);
+        }
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            width: 16px; height: 16px;
+            border-radius: 50%;
+            background: var(--muted);
+            top: 2px; left: 2px;
+            transition: all 0.3s;
+        }
+        .toggle-switch.active::after {
+            left: 18px;
+            background: var(--body2);
+        }
+
+        .body-indicator {
+            display: inline-block;
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+
+        /* 底部控制栏 */
+        .bottom-bar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex; gap: 6px;
+            padding: 6px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            backdrop-filter: blur(20px);
+            border-radius: 14px;
+        }
+        .bottom-btn {
+            width: 44px; height: 44px;
+            border-radius: 10px;
+            border: none;
+            background: transparent;
+            color: var(--text);
+            font-size: 16px;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+        }
+        .bottom-btn:hover { background: rgba(255,255,255,0.08); color: var(--text-bright); }
+        .bottom-btn.active { background: rgba(0,229,160,0.15); color: var(--body2); }
+
+        /* 能量图表 */
+        .energy-display {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .energy-item {
+            padding: 8px 10px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 8px;
+            font-size: 11px;
+        }
+        .energy-item .label {
+            color: var(--muted);
+            font-size: 10px;
+            margin-bottom: 2px;
+        }
+        .energy-item .val {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 11px;
+            color: var(--text-bright);
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            padding: 10px 20px;
+            background: var(--panel);
+            border: 1px solid var(--panel-border);
+            backdrop-filter: blur(20px);
+            border-radius: 10px;
+            font-size: 13px;
+            color: var(--text-bright);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 100;
+            pointer-events: none;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        @media (max-width: 768px) {
+            .control-panel { width: 280px; }
+            .info-overlay h1 { font-size: 20px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="simCanvas"></canvas>
+
+<!-- 左上角信息 -->
+<div class="info-overlay">
+    <h1><span>THREE-BODY</span></h1>
+    <div class="info-stats">
+        <div>时间 <span class="val" id="statTime">0.00</span></div>
+        <div>步数 <span class="val" id="statSteps">0</span></div>
+        <div>FPS <span class="val" id="statFPS">60</span></div>
+    </div>
+</div>
+
+<!-- 面板切换按钮 -->
+<button class="panel-toggle" id="panelToggle" aria-label="切换控制面板">
+    <i class="fas fa-sliders-h"></i>
+</button>
+
+<!-- 右侧控制面板 -->
+<aside class="control-panel" id="controlPanel">
+    <!-- 预设场景 -->
+    <div class="param-group">
+        <div class="section-title">预设场景</div>
+        <select id="presetSelect">
+            <option value="figure8">8字形轨道</option>
+            <option value="chaos" selected>混沌三体</option>
+            <option value="lagrange">拉格朗日三角</option>
+            <option value="hierarchy">层级系统</option>
+            <option value="butterfly">蝴蝶轨道</option>
+        </select>
+    </div>
+
+    <!-- 天体参数 -->
+    <div class="param-group">
+        <div class="section-title">天体质量</div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name"><span class="body-indicator" style="background:var(--body1)"></span>天体 Alpha</span>
+                <span class="value" id="m1Val">1.00</span>
+            </div>
+            <input type="range" class="body1-slider" id="m1" min="0.1" max="20" step="0.1" value="1">
+        </div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name"><span class="body-indicator" style="background:var(--body2)"></span>天体 Beta</span>
+                <span class="value" id="m2Val">1.00</span>
+            </div>
+            <input type="range" class="body2-slider" id="m2" min="0.1" max="20" step="0.1" value="1">
+        </div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name"><span class="body-indicator" style="background:var(--body3)"></span>天体 Gamma</span>
+                <span class="value" id="m3Val">1.00</span>
+            </div>
+            <input type="range" class="body3-slider" id="m3" min="0.1" max="20" step="0.1" value="1">
+        </div>
+    </div>
+
+    <!-- 物理参数 -->
+    <div class="param-group">
+        <div class="section-title">物理参数</div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name">引力常数 G</span>
+                <span class="value" id="gVal">1.00</span>
+            </div>
+            <input type="range" id="gSlider" min="0.1" max="5" step="0.01" value="1">
+        </div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name">时间步长 dt</span>
+                <span class="value" id="dtVal">0.005</span>
+            </div>
+            <input type="range" id="dtSlider" min="0.001" max="0.02" step="0.001" value="0.005">
+        </div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name">每帧步数</span>
+                <span class="value" id="stepsVal">4</span>
+            </div>
+            <input type="range" id="stepsSlider" min="1" max="20" step="1" value="4">
+        </div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name">软化长度</span>
+                <span class="value" id="softVal">0.05</span>
+            </div>
+            <input type="range" id="softSlider" min="0.01" max="0.5" step="0.01" value="0.05">
+        </div>
+    </div>
+
+    <!-- 显示选项 -->
+    <div class="param-group">
+        <div class="section-title">显示选项</div>
+        <div class="param-row">
+            <div class="param-label">
+                <span class="name">轨迹长度</span>
+                <span class="value" id="trailVal">600</span>
+            </div>
+            <input type="range" id="trailSlider" min="50" max="3000" step="50" value="600">
+        </div>
+        <div class="toggle-row">
+            <span>显示轨迹</span>
+            <div class="toggle-switch active" id="toggleTrails" tabindex="0" role="switch" aria-checked="true"></div>
+        </div>
+        <div class="toggle-row">
+            <span>引力连线</span>
+            <div class="toggle-switch" id="toggleGravityLines" tabindex="0" role="switch" aria-checked="false"></div>
+        </div>
+        <div class="toggle-row">
+            <span>速度矢量</span>
+            <div class="toggle-switch" id="toggleVelocity" tabindex="0" role="switch" aria-checked="false"></div>
+        </div>
+        <div class="toggle-row">
+            <span>质心标记</span>
+            <div class="toggle-switch" id="toggleCOM" tabindex="0" role="switch" aria-checked="false"></div>
+        </div>
+        <div class="toggle-row">
+            <span>背景星空</span>
+            <div class="toggle-switch active" id="toggleStars" tabindex="0" role="switch" aria-checked="true"></div>
+        </div>
+    </div>
+
+    <!-- 能量监控 -->
+    <div class="param-group">
+        <div class="section-title">能量监控</div>
+        <div class="energy-display">
+            <div class="energy-item">
+                <div class="label">动能</div>
+                <div class="val" id="keVal">0.00</div>
+            </div>
+            <div class="energy-item">
+                <div class="label">势能</div>
+                <div class="val" id="peVal">0.00</div>
+            </div>
+            <div class="energy-item">
+                <div class="label">总能量</div>
+                <div class="val" id="teVal">0.00</div>
+            </div>
+            <div class="energy-item">
+                <div class="label">能量漂移</div>
+                <div class="val" id="driftVal">0.00%</div>
+            </div>
+        </div>
+    </div>
+</aside>
+
+<!-- 底部控制栏 -->
+<div class="bottom-bar">
+    <button class="bottom-btn active" id="btnPlay" aria-label="播放/暂停" title="播放/暂停">
+        <i class="fas fa-pause"></i>
+    </button>
+    <button class="bottom-btn" id="btnStep" aria-label="单步执行" title="单步执行">
+        <i class="fas fa-step-forward"></i>
+    </button>
+    <button class="bottom-btn" id="btnReset" aria-label="重置" title="重置模拟">
+        <i class="fas fa-redo"></i>
+    </button>
+    <button class="bottom-btn" id="btnCenter" aria-label="居中视图" title="居中视图">
+        <i class="fas fa-crosshairs"></i>
+    </button>
+    <button class="bottom-btn" id="btnZoomIn" aria-label="放大" title="放大">
+        <i class="fas fa-search-plus"></i>
+    </button>
+    <button class="bottom-btn" id="btnZoomOut" aria-label="缩小" title="缩小">
+        <i class="fas fa-search-minus"></i>
+    </button>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ========================================
+// 三体运动模拟器
+// ========================================
+
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- 状态变量 ---
+let simRunning = true;
+let simTime = 0;
+let simSteps = 0;
+let initialEnergy = null;
+
+// 视图参数
+let viewScale = 150;     // 像素/模拟单位
+let viewOffsetX = 0;
+let viewOffsetY = 0;
+
+// 星空背景
+let stars = [];
+
+// 天体颜色
+const bodyColors = ['#FF6B35', '#00E5A0', '#FF3D8E'];
+const bodyColorsRGB = [[255,107,53], [0,229,160], [255,61,142]];
+const bodyNames = ['Alpha', 'Beta', 'Gamma'];
+
+// 模拟参数
+let G = 1.0;
+let dt = 0.005;
+let stepsPerFrame = 4;
+let softening = 0.05;
+let maxTrailLength = 600;
+
+// 显示选项
+let showTrails = true;
+let showGravityLines = false;
+let showVelocity = false;
+let showCOM = false;
+let showStars = true;
+
+// 天体数据
+let bodies = [];
+let trails = [[], [], []];
+
+// --- 预设场景 ---
+const presets = {
+    figure8: {
+        name: '8字形轨道',
+        masses: [1, 1, 1],
+        // Chenciner-Montgomery 8字形解
+        positions: [[0.97000436, -0.24308753], [-0.97000436, 0.24308753], [0, 0]],
+        velocities: [[0.4662036850, 0.4323657300], [0.4662036850, 0.4323657300], [-0.9324073700, -0.8647314600]],
+        scale: 180, dt: 0.005, stepsPerFrame: 4
+    },
+    chaos: {
+        name: '混沌三体',
+        masses: [1, 1, 1],
+        positions: [[-1, 0], [1, 0], [0, 1.5]],
+        velocities: [[0.3, 0.2], [-0.2, 0.1], [-0.1, -0.3]],
+        scale: 150, dt: 0.005, stepsPerFrame: 4
+    },
+    lagrange: {
+        name: '拉格朗日三角',
+        masses: [1, 1, 1],
+        positions: (function() {
+            const r = 1;
+            const pts = [];
+            for (let i = 0; i < 3; i++) {
+                const angle = (i * 2 * Math.PI / 3) - Math.PI / 2;
+                pts.push([r * Math.cos(angle), r * Math.sin(angle)]);
+            }
+            return pts;
+        })(),
+        velocities: (function() {
+            // 绕质心匀速旋转的初速度
+            const v = 0.55;
+            const vels = [];
+            for (let i = 0; i < 3; i++) {
+                const angle = (i * 2 * Math.PI / 3) - Math.PI / 2;
+                vels.push([v * -Math.sin(angle), v * Math.cos(angle)]);
+            }
+            return vels;
+        })(),
+        scale: 180, dt: 0.005, stepsPerFrame: 4
+    },
+    hierarchy: {
+        name: '层级系统',
+        masses: [5, 5, 0.5],
+        positions: [[-0.5, 0], [0.5, 0], [4, 0]],
+        velocities: [[0, -0.8], [0, 0.8], [0, 1.2]],
+        scale: 80, dt: 0.004, stepsPerFrame: 5
+    },
+    butterfly: {
+        name: '蝴蝶轨道',
+        masses: [1, 1, 1],
+        positions: [[-1, 0], [1, 0], [0, 0]],
+        velocities: [[0.2, 0.4], [-0.2, 0.4], [0, -0.8]],
+        scale: 150, dt: 0.005, stepsPerFrame: 4
+    }
+};
+
+// --- 初始化函数 ---
+function initBodies(preset) {
+    const p = presets[preset];
+    bodies = [];
+    trails = [[], [], []];
+    simTime = 0;
+    simSteps = 0;
+    initialEnergy = null;
+
+    for (let i = 0; i < 3; i++) {
+        bodies.push({
+            x: p.positions[i][0],
+            y: p.positions[i][1],
+            vx: p.velocities[i][0],
+            vy: p.velocities[i][1],
+            m: p.masses[i]
+        });
+    }
+
+    // 更新滑块
+    document.getElementById('m1').value = bodies[0].m;
+    document.getElementById('m2').value = bodies[1].m;
+    document.getElementById('m3').value = bodies[2].m;
+    document.getElementById('m1Val').textContent = bodies[0].m.toFixed(2);
+    document.getElementById('m2Val').textContent = bodies[1].m.toFixed(2);
+    document.getElementById('m3Val').textContent = bodies[2].m.toFixed(2);
+
+    viewScale = p.scale || 150;
+    dt = p.dt || 0.005;
+    stepsPerFrame = p.stepsPerFrame || 4;
+    document.getElementById('dtSlider').value = dt;
+    document.getElementById('dtVal').textContent = dt.toFixed(3);
+    document.getElementById('stepsSlider').value = stepsPerFrame;
+    document.getElementById('stepsVal').textContent = stepsPerFrame;
+
+    viewOffsetX = 0;
+    viewOffsetY = 0;
+}
+
+function initStars() {
+    stars = [];
+    for (let i = 0; i < 400; i++) {
+        stars.push({
+            x: Math.random(),
+            y: Math.random(),
+            size: Math.random() * 1.8 + 0.3,
+            alpha: Math.random() * 0.6 + 0.2,
+            twinkleSpeed: Math.random() * 2 + 0.5,
+            twinklePhase: Math.random() * Math.PI * 2
+        });
+    }
+}
+
+// --- 物理引擎 ---
+function computeAccelerations(bds) {
+    const acc = [{ax: 0, ay: 0}, {ax: 0, ay: 0}, {ax: 0, ay: 0}];
+    for (let i = 0; i < 3; i++) {
+        for (let j = i + 1; j < 3; j++) {
+            const dx = bds[j].x - bds[i].x;
+            const dy = bds[j].y - bds[i].y;
+            const r2 = dx * dx + dy * dy;
+            const rSoft2 = r2 + softening * softening;
+            const rSoft = Math.sqrt(Math.max(rSoft2, 1e-10));
+            const F = G * bds[i].m * bds[j].m / (rSoft2 * rSoft);
+            const fx = F * dx;
+            const fy = F * dy;
+            acc[i].ax += fx / bds[i].m;
+            acc[i].ay += fy / bds[i].m;
+            acc[j].ax -= fx / bds[j].m;
+            acc[j].ay -= fy / bds[j].m;
+        }
+    }
+    return acc;
+}
+
+// RK4积分一步
+function rk4Step() {
+    const n = 3;
+    const h = dt;
+
+    // 将bodies转为状态向量
+    function toState(bds) {
+        const s = new Float64Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            s[i * 4] = bds[i].x;
+            s[i * 4 + 1] = bds[i].y;
+            s[i * 4 + 2] = bds[i].vx;
+            s[i * 4 + 3] = bds[i].vy;
+        }
+        return s;
+    }
+
+    function fromState(s) {
+        const bds = [];
+        for (let i = 0; i < n; i++) {
+            bds.push({ x: s[i*4], y: s[i*4+1], vx: s[i*4+2], vy: s[i*4+3], m: bodies[i].m });
+        }
+        return bds;
+    }
+
+    function derivs(s) {
+        const bds = fromState(s);
+        const acc = computeAccelerations(bds);
+        const d = new Float64Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            d[i * 4] = bds[i].vx;
+            d[i * 4 + 1] = bds[i].vy;
+            d[i * 4 + 2] = acc[i].ax;
+            d[i * 4 + 3] = acc[i].ay;
+        }
+        return d;
+    }
+
+    function addStates(a, b, scale) {
+        const r = new Float64Array(a.length);
+        for (let i = 0; i < a.length; i++) r[i] = a[i] + b[i] * scale;
+        return r;
+    }
+
+    const y = toState(bodies);
+    const k1 = derivs(y);
+    const k2 = derivs(addStates(y, k1, h / 2));
+    const k3 = derivs(addStates(y, k2, h / 2));
+    const k4 = derivs(addStates(y, k3, h));
+
+    const yNew = new Float64Array(y.length);
+    for (let i = 0; i < y.length; i++) {
+        yNew[i] = y[i] + (h / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+    }
+
+    const newBodies = fromState(yNew);
+    for (let i = 0; i < n; i++) {
+        bodies[i].x = newBodies[i].x;
+        bodies[i].y = newBodies[i].y;
+        bodies[i].vx = newBodies[i].vx;
+        bodies[i].vy = newBodies[i].vy;
+    }
+}
+
+function simulationStep() {
+    rk4Step();
+    simTime += dt;
+    simSteps++;
+
+    // 记录轨迹
+    for (let i = 0; i < 3; i++) {
+        trails[i].push({ x: bodies[i].x, y: bodies[i].y });
+        if (trails[i].length > maxTrailLength) {
+            trails[i].shift();
+        }
+    }
+}
+
+// 计算能量
+function computeEnergy() {
+    let KE = 0, PE = 0;
+    for (let i = 0; i < 3; i++) {
+        KE += 0.5 * bodies[i].m * (bodies[i].vx * bodies[i].vx + bodies[i].vy * bodies[i].vy);
+    }
+    for (let i = 0; i < 3; i++) {
+        for (let j = i + 1; j < 3; j++) {
+            const dx = bodies[j].x - bodies[i].x;
+            const dy = bodies[j].y - bodies[i].y;
+            const r = Math.sqrt(dx * dx + dy * dy + softening * softening);
+            PE -= G * bodies[i].m * bodies[j].m / r;
+        }
+    }
+    return { KE, PE, total: KE + PE };
+}
+
+// --- 坐标转换 ---
+function simToCanvas(sx, sy) {
+    const cx = canvas.width / 2 + (sx * viewScale) + viewOffsetX;
+    const cy = canvas.height / 2 - (sy * viewScale) + viewOffsetY;
+    return [cx, cy];
+}
+
+function canvasToSim(cx, cy) {
+    const sx = (cx - canvas.width / 2 - viewOffsetX) / viewScale;
+    const sy = -(cy - canvas.height / 2 - viewOffsetY) / viewScale;
+    return [sx, sy];
+}
+
+// --- 渲染 ---
+function render(time) {
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // 清屏 - 深空渐变
+    const bgGrad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * 0.7);
+    bgGrad.addColorStop(0, '#0c1225');
+    bgGrad.addColorStop(0.5, '#080e1c');
+    bgGrad.addColorStop(1, '#040810');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 星空
+    if (showStars) {
+        const t = time * 0.001;
+        for (const star of stars) {
+            const twinkle = 0.5 + 0.5 * Math.sin(t * star.twinkleSpeed + star.twinklePhase);
+            const alpha = star.alpha * (0.6 + 0.4 * twinkle);
+            ctx.beginPath();
+            ctx.arc(star.x * W, star.y * H, star.size, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(200,210,240,${alpha.toFixed(3)})`;
+            ctx.fill();
+        }
+    }
+
+    // 星云氛围光
+    drawNebula(W, H, time);
+
+    // 引力连线
+    if (showGravityLines) {
+        for (let i = 0; i < 3; i++) {
+            for (let j = i + 1; j < 3; j++) {
+                const [x1, y1] = simToCanvas(bodies[i].x, bodies[i].y);
+                const [x2, y2] = simToCanvas(bodies[j].x, bodies[j].y);
+                const dx = bodies[j].x - bodies[i].x;
+                const dy = bodies[j].y - bodies[i].y;
+                const r = Math.sqrt(dx*dx + dy*dy);
+                const alpha = Math.min(0.3, 0.5 / (r + 0.5));
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 8]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+    }
+
+    // 轨迹
+    if (showTrails) {
+        for (let i = 0; i < 3; i++) {
+            const trail = trails[i];
+            if (trail.length < 2) continue;
+            const rgb = bodyColorsRGB[i];
+
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            for (let j = 1; j < trail.length; j++) {
+                const alpha = (j / trail.length) * 0.8;
+                const [x1, y1] = simToCanvas(trail[j-1].x, trail[j-1].y);
+                const [x2, y2] = simToCanvas(trail[j].x, trail[j].y);
+
+                // 跳过距离过大的线段（可能是穿越边界）
+                const segDist = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+                if (segDist > W * 0.8) continue;
+
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`;
+                ctx.lineWidth = 1 + alpha * 1.5;
+                ctx.stroke();
+            }
+        }
+    }
+
+    // 速度矢量
+    if (showVelocity) {
+        for (let i = 0; i < 3; i++) {
+            const [cx, cy] = simToCanvas(bodies[i].x, bodies[i].y);
+            const vScale = 30;
+            const vx = bodies[i].vx * vScale;
+            const vy = -bodies[i].vy * vScale;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + vx, cy + vy);
+            ctx.strokeStyle = bodyColors[i];
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            // 箭头
+            const angle = Math.atan2(vy, vx);
+            const arrowLen = 8;
+            ctx.beginPath();
+            ctx.moveTo(cx + vx, cy + vy);
+            ctx.lineTo(cx + vx - arrowLen * Math.cos(angle - 0.4), cy + vy - arrowLen * Math.sin(angle - 0.4));
+            ctx.moveTo(cx + vx, cy + vy);
+            ctx.lineTo(cx + vx - arrowLen * Math.cos(angle + 0.4), cy + vy - arrowLen * Math.sin(angle + 0.4));
+            ctx.stroke();
+        }
+    }
+
+    // 质心
+    if (showCOM) {
+        let totalM = 0, comX = 0, comY = 0;
+        for (const b of bodies) {
+            totalM += b.m;
+            comX += b.x * b.m;
+            comY += b.y * b.m;
+        }
+        comX /= totalM;
+        comY /= totalM;
+        const [cx, cy] = simToCanvas(comX, comY);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        // 十字线
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy); ctx.lineTo(cx + 12, cy);
+        ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy + 12);
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+    }
+
+    // 天体
+    for (let i = 0; i < 3; i++) {
+        drawBody(i, time);
+    }
+}
+
+function drawNebula(W, H, time) {
+    // 几个微弱的大光斑营造氛围
+    const nebulae = [
+        { x: 0.25, y: 0.3, r: 0.25, color: [255, 107, 53] },
+        { x: 0.75, y: 0.7, r: 0.3, color: [0, 229, 160] },
+        { x: 0.5, y: 0.2, r: 0.2, color: [255, 61, 142] },
+    ];
+    const t = time * 0.0003;
+    for (const n of nebulae) {
+        const nx = (n.x + Math.sin(t + n.x * 10) * 0.02) * W;
+        const ny = (n.y + Math.cos(t + n.y * 10) * 0.02) * H;
+        const nr = n.r * Math.min(W, H);
+        const grad = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
+        grad.addColorStop(0, `rgba(${n.color[0]},${n.color[1]},${n.color[2]},0.03)`);
+        grad.addColorStop(0.5, `rgba(${n.color[0]},${n.color[1]},${n.color[2]},0.01)`);
+        grad.addColorStop(1, `rgba(${n.color[0]},${n.color[1]},${n.color[2]},0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+    }
+}
+
+function drawBody(index, time) {
+    const b = bodies[index];
+    const [cx, cy] = simToCanvas(b.x, b.y);
+    const rgb = bodyColorsRGB[index];
+    const color = bodyColors[index];
+
+    // 天体大小随质量变化
+    const baseRadius = 6 + Math.pow(b.m, 0.4) * 4;
+    const pulseRadius = baseRadius + Math.sin(time * 0.003 + index * 2) * 1.5;
+    const radius = Math.max(3, pulseRadius);
+
+    // 外层大光晕
+    const outerGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 6);
+    outerGlow.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.15)`);
+    outerGlow.addColorStop(0.3, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.06)`);
+    outerGlow.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    ctx.fillStyle = outerGlow;
+    ctx.fillRect(cx - radius * 6, cy - radius * 6, radius * 12, radius * 12);
+
+    // 中层光晕
+    const midGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 3);
+    midGlow.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.35)`);
+    midGlow.addColorStop(0.5, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.1)`);
+    midGlow.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 3, 0, Math.PI * 2);
+    ctx.fillStyle = midGlow;
+    ctx.fill();
+
+    // 内核
+    const coreGrad = ctx.createRadialGradient(cx - radius * 0.2, cy - radius * 0.2, 0, cx, cy, radius);
+    coreGrad.addColorStop(0, '#ffffff');
+    coreGrad.addColorStop(0.3, color);
+    coreGrad.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.8)`);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = coreGrad;
+    ctx.fill();
+
+    // 天体标签
+    ctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.7)`;
+    ctx.font = '10px Orbitron, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(bodyNames[index], cx, cy - radius - 8);
+}
+
+// --- Canvas尺寸管理 ---
+function resizeCanvas() {
+    canvas.width = window.innerWidth * window.devicePixelRatio;
+    canvas.height = window.innerHeight * window.devicePixelRatio;
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+}
+
+// --- 鼠标交互 ---
+let isDragging = false;
+let dragTarget = -1;  // 正在拖拽的天体索引，-1表示拖拽画布
+let dragStartX = 0, dragStartY = 0;
+let dragOffsetStartX = 0, dragOffsetStartY = 0;
+
+canvas.addEventListener('mousedown', (e) => {
+    const mx = e.clientX;
+    const my = e.clientY;
+
+    // 检查是否点击了天体
+    for (let i = 0; i < 3; i++) {
+        const [cx, cy] = simToCanvas(bodies[i].x, bodies[i].y);
+        const dist = Math.sqrt((mx * window.devicePixelRatio - cx) ** 2 + (my * window.devicePixelRatio - cy) ** 2);
+        // 考虑 devicePixelRatio
+        const [cx2, cy2] = [cx / window.devicePixelRatio, cy / window.devicePixelRatio];
+        const dist2 = Math.sqrt((mx - cx2) ** 2 + (my - cy2) ** 2);
+        if (dist2 < 25) {
+            isDragging = true;
+            dragTarget = i;
+            return;
+        }
+    }
+
+    // 拖拽画布
+    isDragging = true;
+    dragTarget = -1;
+    dragStartX = mx;
+    dragStartY = my;
+    dragOffsetStartX = viewOffsetX;
+    dragOffsetStartY = viewOffsetY;
+});
+
+canvas.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const mx = e.clientX;
+    const my = e.clientY;
+
+    if (dragTarget >= 0) {
+        // 拖拽天体
+        const [sx, sy] = canvasToSim(mx * window.devicePixelRatio, my * window.devicePixelRatio);
+        bodies[dragTarget].x = sx;
+        bodies[dragTarget].y = sy;
+        bodies[dragTarget].vx = 0;
+        bodies[dragTarget].vy = 0;
+    } else {
+        // 拖拽画布
+        const dx = (mx - dragStartX) * window.devicePixelRatio;
+        const dy = (my - dragStartY) * window.devicePixelRatio;
+        viewOffsetX = dragOffsetStartX + dx;
+        viewOffsetY = dragOffsetStartY + dy;
+    }
+});
+
+canvas.addEventListener('mouseup', () => {
+    isDragging = false;
+    dragTarget = -1;
+});
+
+canvas.addEventListener('mouseleave', () => {
+    isDragging = false;
+    dragTarget = -1;
+});
+
+// 滚轮缩放
+canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.9 : 1.1;
+    const newScale = Math.max(20, Math.min(1000, viewScale * factor));
+
+    // 以鼠标位置为中心缩放
+    const mx = e.clientX * window.devicePixelRatio;
+    const my = e.clientY * window.devicePixelRatio;
+    const simX = (mx - canvas.width / 2 - viewOffsetX) / viewScale;
+    const simY = -(my - canvas.height / 2 - viewOffsetY) / viewScale;
+
+    viewScale = newScale;
+
+    const newMx = simX * viewScale + canvas.width / 2 + viewOffsetX;
+    const newMy = -simY * viewScale + canvas.height / 2 + viewOffsetY;
+    viewOffsetX += mx - newMx;
+    viewOffsetY += my - newMy;
+}, { passive: false });
+
+// 触摸支持
+let lastTouchDist = 0;
+canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+        const t = e.touches[0];
+        isDragging = true;
+        dragTarget = -1;
+        dragStartX = t.clientX;
+        dragStartY = t.clientY;
+        dragOffsetStartX = viewOffsetX;
+        dragOffsetStartY = viewOffsetY;
+    } else if (e.touches.length === 2) {
+        const dx = e.touches[1].clientX - e.touches[0].clientX;
+        const dy = e.touches[1].clientY - e.touches[0].clientY;
+        lastTouchDist = Math.sqrt(dx * dx + dy * dy);
+    }
+}, { passive: true });
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 1 && isDragging && dragTarget === -1) {
+        const t = e.touches[0];
+        const dx = (t.clientX - dragStartX) * window.devicePixelRatio;
+        const dy = (t.clientY - dragStartY) * window.devicePixelRatio;
+        viewOffsetX = dragOffsetStartX + dx;
+        viewOffsetY = dragOffsetStartY + dy;
+    } else if (e.touches.length === 2) {
+        const dx = e.touches[1].clientX - e.touches[0].clientX;
+        const dy = e.touches[1].clientY - e.touches[0].clientY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (lastTouchDist > 0) {
+            const factor = dist / lastTouchDist;
+            viewScale = Math.max(20, Math.min(1000, viewScale * factor));
+        }
+        lastTouchDist = dist;
+    }
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => {
+    isDragging = false;
+    dragTarget = -1;
+    lastTouchDist = 0;
+});
+
+// --- UI绑定 ---
+function setupUI() {
+    // 面板切换
+    const panel = document.getElementById('controlPanel');
+    const toggle = document.getElementById('panelToggle');
+    toggle.addEventListener('click', () => {
+        panel.classList.toggle('hidden');
+    });
+
+    // 预设场景
+    document.getElementById('presetSelect').addEventListener('change', (e) => {
+        initBodies(e.target.value);
+        showToast(`已切换至「${presets[e.target.value].name}」`);
+    });
+
+    // 质量滑块
+    ['m1', 'm2', 'm3'].forEach((id, i) => {
+        const slider = document.getElementById(id);
+        const valEl = document.getElementById(id + 'Val');
+        slider.addEventListener('input', () => {
+            const v = parseFloat(slider.value);
+            bodies[i].m = v;
+            valEl.textContent = v.toFixed(2);
+        });
+    });
+
+    // 物理参数
+    const gSlider = document.getElementById('gSlider');
+    gSlider.addEventListener('input', () => {
+        G = parseFloat(gSlider.value);
+        document.getElementById('gVal').textContent = G.toFixed(2);
+    });
+
+    const dtSlider = document.getElementById('dtSlider');
+    dtSlider.addEventListener('input', () => {
+        dt = parseFloat(dtSlider.value);
+        document.getElementById('dtVal').textContent = dt.toFixed(3);
+    });
+
+    const stepsSlider = document.getElementById('stepsSlider');
+    stepsSlider.addEventListener('input', () => {
+        stepsPerFrame = parseInt(stepsSlider.value);
+        document.getElementById('stepsVal').textContent = stepsPerFrame;
+    });
+
+    const softSlider = document.getElementById('softSlider');
+    softSlider.addEventListener('input', () => {
+        softening = parseFloat(softSlider.value);
+        document.getElementById('softVal').textContent = softening.toFixed(2);
+    });
+
+    // 轨迹长度
+    const trailSlider = document.getElementById('trailSlider');
+    trailSlider.addEventListener('input', () => {
+        maxTrailLength = parseInt(trailSlider.value);
+        document.getElementById('trailVal').textContent = maxTrailLength;
+    });
+
+    // 开关
+    function bindToggle(id, getter, setter) {
+        const el = document.getElementById(id);
+        el.addEventListener('click', () => {
+            const newVal = !getter();
+            setter(newVal);
+            el.classList.toggle('active', newVal);
+            el.setAttribute('aria-checked', newVal);
+        });
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                el.click();
+            }
+        });
+    }
+
+    bindToggle('toggleTrails', () => showTrails, v => showTrails = v);
+    bindToggle('toggleGravityLines', () => showGravityLines, v => showGravityLines = v);
+    bindToggle('toggleVelocity', () => showVelocity, v => showVelocity = v);
+    bindToggle('toggleCOM', () => showCOM, v => showCOM = v);
+    bindToggle('toggleStars', () => showStars, v => showStars = v);
+
+    // 底部按钮
+    document.getElementById('btnPlay').addEventListener('click', function() {
+        simRunning = !simRunning;
+        this.querySelector('i').className = simRunning ? 'fas fa-pause' : 'fas fa-play';
+        this.classList.toggle('active', simRunning);
+    });
+
+    document.getElementById('btnStep').addEventListener('click', () => {
+        if (!simRunning) {
+            simulationStep();
+        }
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+        const preset = document.getElementById('presetSelect').value;
+        initBodies(preset);
+        showToast('模拟已重置');
+    });
+
+    document.getElementById('btnCenter').addEventListener('click', () => {
+        // 居中到质心
+        let totalM = 0, comX = 0, comY = 0;
+        for (const b of bodies) {
+            totalM += b.m;
+            comX += b.x * b.m;
+            comY += b.y * b.m;
+        }
+        comX /= totalM;
+        comY /= totalM;
+        // 平移视图使质心在中心
+        viewOffsetX = -comX * viewScale;
+        viewOffsetY = comY * viewScale;
+    });
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+        viewScale = Math.min(1000, viewScale * 1.3);
+    });
+
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+        viewScale = Math.max(20, viewScale / 1.3);
+    });
+}
+
+// Toast通知
+function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2000);
+}
+
+// --- FPS计算 ---
+let frameCount = 0;
+let lastFPSTime = performance.now();
+let currentFPS = 60;
+
+// --- 主循环 ---
+function mainLoop(time) {
+    // FPS
+    frameCount++;
+    if (time - lastFPSTime >= 1000) {
+        currentFPS = frameCount;
+        frameCount = 0;
+        lastFPSTime = time;
+    }
+
+    // 模拟步进
+    if (simRunning && !isDragging) {
+        for (let i = 0; i < stepsPerFrame; i++) {
+            simulationStep();
+        }
+    }
+
+    // 渲染
+    ctx.save();
+    render(time);
+    ctx.restore();
+
+    // 更新UI信息
+    document.getElementById('statTime').textContent = simTime.toFixed(2);
+    document.getElementById('statSteps').textContent = simSteps;
+    document.getElementById('statFPS').textContent = currentFPS;
+
+    // 能量
+    const energy = computeEnergy();
+    document.getElementById('keVal').textContent = energy.KE.toFixed(4);
+    document.getElementById('peVal').textContent = energy.PE.toFixed(4);
+    document.getElementById('teVal').textContent = energy.total.toFixed(4);
+
+    if (initialEnergy === null) {
+        initialEnergy = energy.total;
+    }
+    const drift = initialEnergy !== 0 ? Math.abs((energy.total - initialEnergy) / Math.abs(initialEnergy) * 100) : 0;
+    document.getElementById('driftVal').textContent = drift.toFixed(4) + '%';
+
+    requestAnimationFrame(mainLoop);
+}
+
+// --- 初始化 ---
+function init() {
+    resizeCanvas();
+    window.addEventListener('resize', () => {
+        resizeCanvas();
+        initStars();
+    });
+
+    initStars();
+    initBodies('chaos');
+    setupUI();
+
+    requestAnimationFrame(mainLoop);
+}
+
+init();
+</script>
+</body>
+</html>

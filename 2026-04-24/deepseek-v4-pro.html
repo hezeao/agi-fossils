@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三体运动模拟器 - Three-Body Problem</title>
+    <style>
+        :root {
+            --bg: #0a0a14;
+            --panel-bg: #111122;
+            --text: #d0d0e0;
+            --text-secondary: #9090b0;
+            --accent: #6c8cff;
+            --accent2: #ff7b6c;
+            --border: #2a2a40;
+            --input-bg: #1a1a2e;
+            --slider-track: #2a2a45;
+            --shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+            --radius: 10px;
+            --radius-sm: 6px;
+            --font-mono: 'SF Mono', 'Cascadia Code', 'Consolas', 'Monaco', monospace;
+            --font-sans: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            --transition: 0.2s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
+            display: flex;
+        }
+
+        #container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        #canvas-wrapper {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(ellipse at center, #0d0d22 0%, #050510 100%);
+            cursor: grab;
+            min-width: 0;
+        }
+
+        #canvas-wrapper:active {
+            cursor: grabbing;
+        }
+        #canvas-wrapper.grabbing-body {
+            cursor: grabbing;
+        }
+        #canvas-wrapper.shift-key {
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #hint-overlay {
+            position: absolute;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            font-size: 12px;
+            color: rgba(180, 180, 200, 0.7);
+            letter-spacing: 0.5px;
+            transition: opacity 0.5s;
+            text-align: center;
+        }
+
+        #panel {
+            width: 350px;
+            min-width: 350px;
+            height: 100%;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            padding: 20px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            box-shadow: var(--shadow);
+            z-index: 10;
+            scrollbar-width: thin;
+            scrollbar-color: #3a3a55 transparent;
+        }
+
+        #panel::-webkit-scrollbar {
+            width: 5px;
+        }
+        #panel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #panel::-webkit-scrollbar-thumb {
+            background: #3a3a55;
+            border-radius: 3px;
+        }
+
+        #panel h2 {
+            font-size: 1.3em;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-align: center;
+            background: linear-gradient(135deg, #a0b8ff, #ffa0a0, #ffe0a0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 2px;
+        }
+
+        #panel .subtitle {
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-secondary);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-top: -8px;
+            margin-bottom: 4px;
+        }
+
+        .section {
+            background: #151528;
+            border-radius: var(--radius);
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+        }
+        .section h3 {
+            font-size: 0.85em;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .param-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 7px;
+            gap: 8px;
+        }
+        .param-row label {
+            font-size: 0.8em;
+            color: #c0c0d8;
+            white-space: nowrap;
+            min-width: 40px;
+            font-weight: 500;
+        }
+        .param-row input[type="range"] {
+            flex: 1;
+            min-width: 60px;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: var(--slider-track);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+        .param-row input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #fff;
+            border: 2px solid var(--accent);
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(108, 140, 255, 0.4);
+        }
+        .param-row .val {
+            font-size: 0.75em;
+            color: #b0b0cc;
+            min-width: 40px;
+            text-align: right;
+            font-family: var(--font-mono);
+        }
+        .param-row input[type="number"] {
+            width: 56px;
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            color: #d0d0e8;
+            padding: 4px 6px;
+            border-radius: var(--radius-sm);
+            font-size: 0.78em;
+            font-family: var(--font-mono);
+            text-align: center;
+            outline: none;
+            transition: var(--transition);
+        }
+        .param-row input[type="number"]:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 6px rgba(108, 140, 255, 0.25);
+        }
+
+        .color-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 4px;
+            box-shadow: 0 0 6px currentColor;
+            vertical-align: middle;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            flex: 1;
+            min-width: 55px;
+            padding: 9px 6px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: #1e1e38;
+            color: #d0d0e8;
+            cursor: pointer;
+            font-size: 0.78em;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            transition: all var(--transition);
+            font-family: var(--font-sans);
+            white-space: nowrap;
+        }
+        button:hover {
+            background: #2a2a48;
+            border-color: #5a5a80;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+        button:active {
+            transform: scale(0.96);
+            background: #1a1a30;
+        }
+        button.active-btn {
+            background: #2d3d60;
+            border-color: var(--accent);
+            color: #fff;
+            box-shadow: 0 0 12px rgba(108, 140, 255, 0.3);
+        }
+        button.accent-btn {
+            background: #3a3050;
+            border-color: #8b6cff;
+            color: #e8e0ff;
+        }
+        button.danger-btn {
+            background: #3a2028;
+            border-color: #8b4c5c;
+            color: #ffccd0;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.72em;
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+            padding: 2px 0;
+        }
+        .info-row span:last-child {
+            color: #c0c0d8;
+        }
+
+        #energy-bar {
+            height: 4px;
+            background: #2a2a40;
+            border-radius: 2px;
+            margin-top: 4px;
+            overflow: hidden;
+        }
+        #energy-bar-fill {
+            height: 100%;
+            background: #4caf84;
+            border-radius: 2px;
+            transition: width 0.3s;
+        }
+
+        @media (max-width: 750px) {
+            #container {
+                flex-direction: column;
+            }
+            #panel {
+                width: 100%;
+                min-width: 100%;
+                height: auto;
+                max-height: 45vh;
+                flex-shrink: 0;
+                border-left: none;
+                border-top: 1px solid var(--border);
+                padding: 10px 12px;
+                gap: 8px;
+                flex-direction: column;
+            }
+            #canvas-wrapper {
+                flex: 1;
+                min-height: 300px;
+            }
+            #panel h2 {
+                font-size: 1.1em;
+            }
+            .section {
+                padding: 8px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="canvas-wrapper">
+            <canvas id="canvas"></canvas>
+            <div id="hint-overlay">🖱 滚轮缩放 &nbsp;|&nbsp; 拖拽平移 &nbsp;|&nbsp; 暂停时可拖拽天体 &nbsp;|&nbsp; Shift+拖拽设置速度</div>
+        </div>
+        <div id="panel">
+            <h2>🌌 三体运动模拟</h2>
+            <div class="subtitle">Three-Body Problem Simulator</div>
+
+            <div class="section">
+                <h3>🎮 控制</h3>
+                <div class="btn-row">
+                    <button id="btn-play" class="active-btn" title="开始/暂停模拟">▶ 运行中</button>
+                    <button id="btn-step" title="单步推进">⏭ 单步</button>
+                    <button id="btn-reset" class="accent-btn" title="重置到初始状态">↺ 重置</button>
+                </div>
+                <div class="btn-row" style="margin-top:6px;">
+                    <button id="btn-fit-view" title="适应视图以包含所有天体">🔍 适应视图</button>
+                    <button id="btn-clear-trails" class="danger-btn" title="清除所有轨迹">✕ 清除轨迹</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>⚙️ 全局参数</h3>
+                <div class="param-row">
+                    <label>引力常数 G</label>
+                    <input type="range" id="param-G" min="0.1" max="5" step="0.01" value="1">
+                    <span class="val" id="val-G">1.00</span>
+                </div>
+                <div class="param-row">
+                    <label>时间步长 dt</label>
+                    <input type="range" id="param-dt" min="0.0001" max="0.02" step="0.0001" value="0.002">
+                    <span class="val" id="val-dt">0.0020</span>
+                </div>
+                <div class="param-row">
+                    <label>每帧步数</label>
+                    <input type="range" id="param-substeps" min="1" max="20" step="1" value="6">
+                    <span class="val" id="val-substeps">6</span>
+                </div>
+                <div class="param-row">
+                    <label>软化因子 ε</label>
+                    <input type="range" id="param-epsilon" min="0.005" max="0.5" step="0.005" value="0.04">
+                    <span class="val" id="val-epsilon">0.040</span>
+                </div>
+                <div class="param-row">
+                    <label>轨迹长度</label>
+                    <input type="range" id="param-trail" min="200" max="8000" step="100" value="2500">
+                    <span class="val" id="val-trail">2500</span>
+                </div>
+                <div class="param-row">
+                    <label>速度倍率</label>
+                    <input type="range" id="param-speed" min="0.1" max="5" step="0.1" value="1">
+                    <span class="val" id="val-speed">1.0x</span>
+                </div>
+                <div class="param-row" style="margin-top:4px;">
+                    <label style="display:flex;align-items:center;gap:4px;">
+                        <input type="checkbox" id="param-show-trails" checked style="accent-color:var(--accent);"> 显示轨迹
+                    </label>
+                    <label style="display:flex;align-items:center;gap:4px;">
+                        <input type="checkbox" id="param-show-velocity" style="accent-color:var(--accent2);"> 速度向量
+                    </label>
+                </div>
+            </div>
+
+            <div class="section" id="body1-section">
+                <h3><span class="color-dot" style="color:#ffb347;">●</span> 天体 A</h3>
+                <div class="param-row">
+                    <label>质量</label>
+                    <input type="range" id="b1-mass" min="0.1" max="8" step="0.01" value="1">
+                    <span class="val" id="val-b1-mass">1.00</span>
+                </div>
+                <div class="param-row"><label>X位置</label><input type="number" id="b1-x" value="-0.97" step="0.01"></div>
+                <div class="param-row"><label>Y位置</label><input type="number" id="b1-y" value="0.24" step="0.01"></div>
+                <div class="param-row"><label>Vx速度</label><input type="number" id="b1-vx" value="0.466" step="0.001"></div>
+                <div class="param-row"><label>Vy速度</label><input type="number" id="b1-vy" value="0.432" step="0.001"></div>
+            </div>
+
+            <div class="section" id="body2-section">
+                <h3><span class="color-dot" style="color:#5b9eff;">●</span> 天体 B</h3>
+                <div class="param-row">
+                    <label>质量</label>
+                    <input type="range" id="b2-mass" min="0.1" max="8" step="0.01" value="1">
+                    <span class="val" id="val-b2-mass">1.00</span>
+                </div>
+                <div class="param-row"><label>X位置</label><input type="number" id="b2-x" value="0.97" step="0.01"></div>
+                <div class="param-row"><label>Y位置</label><input type="number" id="b2-y" value="-0.24" step="0.01"></div>
+                <div class="param-row"><label>Vx速度</label><input type="number" id="b2-vx" value="0.466" step="0.001"></div>
+                <div class="param-row"><label>Vy速度</label><input type="number" id="b2-vy" value="0.432" step="0.001"></div>
+            </div>
+
+            <div class="section" id="body3-section">
+                <h3><span class="color-dot" style="color:#ff6b7b;">●</span> 天体 C</h3>
+                <div class="param-row">
+                    <label>质量</label>
+                    <input type="range" id="b3-mass" min="0.1" max="8" step="0.01" value="1">
+                    <span class="val" id="val-b3-mass">1.00</span>
+                </div>
+                <div class="param-row"><label>X位置</label><input type="number" id="b3-x" value="0" step="0.01"></div>
+                <div class="param-row"><label>Y位置</label><input type="number" id="b3-y" value="0" step="0.01"></div>
+                <div class="param-row"><label>Vx速度</label><input type="number" id="b3-vx" value="-0.932" step="0.001"></div>
+                <div class="param-row"><label>Vy速度</label><input type="number" id="b3-vy" value="-0.865" step="0.001"></div>
+            </div>
+
+            <div class="section">
+                <h3>📐 预设</h3>
+                <div class="btn-row">
+                    <button id="preset-figure8" title="经典8字形轨道">∞ 8字轨道</button>
+                    <button id="preset-chaos" title="混沌三体">🌀 混沌</button>
+                    <button id="preset-hierarchical" title="层次化系统">☀ 日-地-月</button>
+                </div>
+                <div class="btn-row" style="margin-top:4px;">
+                    <button id="preset-binary" title="双星+行星">⭐ 双星+行星</button>
+                    <button id="preset-triangle" title="等边三角形">△ 等边三角</button>
+                    <button id="preset-pythagorean" title="毕达哥拉斯三体">π 毕达哥拉斯</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>📊 系统信息</h3>
+                <div class="info-row"><span>总能量 E</span><span id="info-energy">--</span></div>
+                <div class="info-row"><span>总角动量 L</span><span id="info-angmom">--</span></div>
+                <div class="info-row"><span>模拟时间</span><span id="info-time">0.00</span></div>
+                <div class="info-row"><span>帧率</span><span id="info-fps">60</span></div>
+                <div id="energy-bar"><div id="energy-bar-fill" style="width:100%;"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ============ DOM元素 ============
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const canvasWrapper = document.getElementById('canvas-wrapper');
+            const hintOverlay = document.getElementById('hint-overlay');
+
+            // 按钮
+            const btnPlay = document.getElementById('btn-play');
+            const btnStep = document.getElementById('btn-step');
+            const btnReset = document.getElementById('btn-reset');
+            const btnFitView = document.getElementById('btn-fit-view');
+            const btnClearTrails = document.getElementById('btn-clear-trails');
+
+            // 全局参数
+            const paramG = document.getElementById('param-G');
+            const paramDt = document.getElementById('param-dt');
+            const paramSubsteps = document.getElementById('param-substeps');
+            const paramEpsilon = document.getElementById('param-epsilon');
+            const paramTrail = document.getElementById('param-trail');
+            const paramSpeed = document.getElementById('param-speed');
+            const paramShowTrails = document.getElementById('param-show-trails');
+            const paramShowVelocity = document.getElementById('param-show-velocity');
+
+            // 天体参数输入
+            const bodyInputs = [
+                { mass: document.getElementById('b1-mass'), x: document.getElementById('b1-x'), y: document.getElementById(
+                        'b1-y'), vx: document.getElementById('b1-vx'), vy: document.getElementById('b1-vy'),
+                    valMass: document.getElementById('val-b1-mass') },
+                { mass: document.getElementById('b2-mass'), x: document.getElementById('b2-x'), y: document.getElementById(
+                        'b2-y'), vx: document.getElementById('b2-vx'), vy: document.getElementById('b2-vy'),
+                    valMass: document.getElementById('val-b2-mass') },
+                { mass: document.getElementById('b3-mass'), x: document.getElementById('b3-x'), y: document.getElementById(
+                        'b3-y'), vx: document.getElementById('b3-vx'), vy: document.getElementById('b3-vy'),
+                    valMass: document.getElementById('val-b3-mass') },
+            ];
+
+            // 显示值
+            const valG = document.getElementById('val-G');
+            const valDt = document.getElementById('val-dt');
+            const valSubsteps = document.getElementById('val-substeps');
+            const valEpsilon = document.getElementById('val-epsilon');
+            const valTrail = document.getElementById('val-trail');
+            const valSpeed = document.getElementById('val-speed');
+            const infoEnergy = document.getElementById('info-energy');
+            const infoAngmom = document.getElementById('info-angmom');
+            const infoTime = document.getElementById('info-time');
+            const infoFps = document.getElementById('info-fps');
+            const energyBarFill = document.getElementById('energy-bar-fill');
+
+            // 预设按钮
+            const presetFigure8 = document.getElementById('preset-figure8');
+            const presetChaos = document.getElementById('preset-chaos');
+            const presetHierarchical = document.getElementById('preset-hierarchical');
+            const presetBinary = document.getElementById('preset-binary');
+            const presetTriangle = document.getElementById('preset-triangle');
+            const presetPythagorean = document.getElementById('preset-pythagorean');
+
+            // ============ 物理与状态 ============
+            const bodyColors = ['#ffb347', '#5b9eff', '#ff6b7b'];
+            const bodyGlowColors = ['rgba(255,179,71,', 'rgba(91,158,255,', 'rgba(255,107,123,'];
+
+            // 天体数据: {x, y, vx, vy, mass, color, glowColor, trail:[]}
+            let bodies = [];
+            let G = 1.0;
+            let dt = 0.002;
+            let substepsPerFrame = 6;
+            let epsilon = 0.04;
+            let trailMaxLength = 2500;
+            let speedMultiplier = 1.0;
+            let showTrails = true;
+            let showVelocity = false;
+            let isRunning = true;
+            let simTime = 0;
+            let initialEnergy = null;
+            let energyDrift = 1.0;
+
+            // 视图变换
+            let viewScale = 120;
+            let viewOffsetX = 0;
+            let viewOffsetY = 0;
+
+            // 鼠标交互
+            let isPanning = false;
+            let panStartX = 0;
+            let panStartY = 0;
+            let panStartOffsetX = 0;
+            let panStartOffsetY = 0;
+            let isDraggingBody = false;
+            let draggedBodyIndex = -1;
+            let isSettingVelocity = false;
+            let velocityDragStartPhys = null;
+            let velocityDragBodyIndex = -1;
+            let mousePhysX = 0;
+            let mousePhysY = 0;
+            let mouseScreenX = 0;
+            let mouseScreenY = 0;
+            let shiftHeld = false;
+
+            // FPS计算
+            let fpsCounter = 0;
+            let fpsTime = performance.now();
+            let currentFps = 60;
+
+            // ============ 初始化 ============
+            function createBodies(configs) {
+                return configs.map((cfg, i) => ({
+                    x: cfg.x,
+                    y: cfg.y,
+                    vx: cfg.vx,
+                    vy: cfg.vy,
+                    mass: cfg.mass,
+                    color: bodyColors[i],
+                    glowColor: bodyGlowColors[i],
+                    trail: [],
+                }));
+            }
+
+            function resetToDefault() {
+                // Figure-8 轨道初始条件 (Chenciner-Montgomery)
+                bodies = createBodies([
+                    { x: -0.97000436, y: 0.24308753, vx: 0.466203685, vy: 0.43236573, mass: 1.0 },
+                    { x: 0.97000436, y: -0.24308753, vx: 0.466203685, vy: 0.43236573, mass: 1.0 },
+                    { x: 0.0, y: 0.0, vx: -0.93240737, vy: -0.86473146, mass: 1.0 },
+                ]);
+                G = 1.0;
+                dt = 0.002;
+                substepsPerFrame = 6;
+                epsilon = 0.04;
+                trailMaxLength = 2500;
+                speedMultiplier = 1.0;
+                simTime = 0;
+                initialEnergy = null;
+                energyDrift = 1.0;
+                bodies.forEach(b => b.trail = []);
+                syncAllUI();
+                fitView();
+            }
+
+            function syncAllUI() {
+                paramG.value = G;
+                valG.textContent = G.toFixed(2);
+                paramDt.value = dt;
+                valDt.textContent = dt.toFixed(4);
+                paramSubsteps.value = substepsPerFrame;
+                valSubsteps.textContent = substepsPerFrame;
+                paramEpsilon.value = epsilon;
+                valEpsilon.textContent = epsilon.toFixed(3);
+                paramTrail.value = trailMaxLength;
+                valTrail.textContent = trailMaxLength;
+                paramSpeed.value = speedMultiplier;
+                valSpeed.textContent = speedMultiplier.toFixed(1) + 'x';
+                paramShowTrails.checked = showTrails;
+                paramShowVelocity.checked = showVelocity;
+                bodies.forEach((b, i) => {
+                    const inp = bodyInputs[i];
+                    inp.mass.value = b.mass;
+                    inp.valMass.textContent = b.mass.toFixed(2);
+                    inp.x.value = b.x.toFixed(4);
+                    inp.y.value = b.y.toFixed(4);
+                    inp.vx.value = b.vx.toFixed(4);
+                    inp.vy.value = b.vy.toFixed(4);
+                });
+                updatePlayButton();
+            }
+
+            function updatePlayButton() {
+                if (isRunning) {
+                    btnPlay.textContent = '⏸ 暂停';
+                    btnPlay.classList.add('active-btn');
+                } else {
+                    btnPlay.textContent = '▶ 运行';
+                    btnPlay.classList.remove('active-btn');
+                }
+            }
+
+            function readBodyInputs() {
+                bodies.forEach((b, i) => {
+                    const inp = bodyInputs[i];
+                    b.x = parseFloat(inp.x.value) || b.x;
+                    b.y = parseFloat(inp.y.value) || b.y;
+                    b.vx = parseFloat(inp.vx.value) || b.vx;
+                    b.vy = parseFloat(inp.vy.value) || b.vy;
+                    b.mass = parseFloat(inp.mass.value) || b.mass;
+                });
+            }
+
+            function readGlobalParams() {
+                G = parseFloat(paramG.value) || G;
+                dt = parseFloat(paramDt.value) || dt;
+                substepsPerFrame = parseInt(paramSubsteps.value) || substepsPerFrame;
+                epsilon = parseFloat(paramEpsilon.value) || epsilon;
+                trailMaxLength = parseInt(paramTrail.value) || trailMaxLength;
+                speedMultiplier = parseFloat(paramSpeed.value) || speedMultiplier;
+                showTrails = paramShowTrails.checked;
+                showVelocity = paramShowVelocity.checked;
+                valG.textContent = G.toFixed(2);
+                valDt.textContent = dt.toFixed(4);
+                valSubsteps.textContent = substepsPerFrame;
+                valEpsilon.textContent = epsilon.toFixed(3);
+                valTrail.textContent = trailMaxLength;
+                valSpeed.textContent = speedMultiplier.toFixed(1) + 'x';
+            }
+
+            // ============ 坐标转换 ============
+            function physToScreen(px, py) {
+                const cx = canvas.width / (2 * (window.devicePixelRatio || 1));
+                const cy = canvas.height / (2 * (window.devicePixelRatio || 1));
+                return {
+                    sx: (px + viewOffsetX) * viewScale + cx,
+                    sy: -(py + viewOffsetY) * viewScale + cy,
+                };
+            }
+
+            function screenToPhys(sx, sy) {
+                const dpr = window.devicePixelRatio || 1;
+                const cx = canvas.width / (2 * dpr);
+                const cy = canvas.height / (2 * dpr);
+                return {
+                    px: (sx - cx) / viewScale - viewOffsetX,
+                    py: -(sy - cy) / viewScale - viewOffsetY,
+                };
+            }
+
+            // ============ 物理计算 ============
+            function computeAccelerations(bs, g, eps) {
+                const acc = [
+                    { ax: 0, ay: 0 },
+                    { ax: 0, ay: 0 },
+                    { ax: 0, ay: 0 },
+                ];
+                for (let i = 0; i < 3; i++) {
+                    for (let j = i + 1; j < 3; j++) {
+                        const dx = bs[j].x - bs[i].x;
+                        const dy = bs[j].y - bs[i].y;
+                        const distSq = dx * dx + dy * dy + eps * eps;
+                        const dist = Math.sqrt(distSq);
+                        const forceMag = g / (distSq * dist);
+                        const fx = forceMag * dx;
+                        const fy = forceMag * dy;
+                        acc[i].ax += fx * bs[j].mass;
+                        acc[i].ay += fy * bs[j].mass;
+                        acc[j].ax -= fx * bs[i].mass;
+                        acc[j].ay -= fy * bs[i].mass;
+                    }
+                }
+                return acc;
+            }
+
+            function rk4Step(bs, stepDt, g, eps) {
+                // 状态向量: [x0,y0,vx0,vy0, x1,y1,vx1,vy1, x2,y2,vx2,vy2]
+                const state = [];
+                for (let i = 0; i < 3; i++) {
+                    state.push(bs[i].x, bs[i].y, bs[i].vx, bs[i].vy);
+                }
+
+                function deriv(s) {
+                    const tempBodies = [];
+                    for (let i = 0; i < 3; i++) {
+                        tempBodies.push({
+                            x: s[i * 4],
+                            y: s[i * 4 + 1],
+                            vx: s[i * 4 + 2],
+                            vy: s[i * 4 + 3],
+                            mass: bs[i].mass,
+                        });
+                    }
+                    const acc = computeAccelerations(tempBodies, g, eps);
+                    const ds = [];
+                    for (let i = 0; i < 3; i++) {
+                        ds.push(tempBodies[i].vx, tempBodies[i].vy, acc[i].ax, acc[i].ay);
+                    }
+                    return ds;
+                }
+
+                const k1 = deriv(state);
+                const s2 = state.map((v, i) => v + 0.5 * stepDt * k1[i]);
+                const k2 = deriv(s2);
+                const s3 = state.map((v, i) => v + 0.5 * stepDt * k2[i]);
+                const k3 = deriv(s3);
+                const s4 = state.map((v, i) => v + stepDt * k3[i]);
+                const k4 = deriv(s4);
+
+                const newState = state.map((v, i) => v + (stepDt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+
+                const newBodies = [];
+                for (let i = 0; i < 3; i++) {
+                    newBodies.push({
+                        x: newState[i * 4],
+                        y: newState[i * 4 + 1],
+                        vx: newState[i * 4 + 2],
+                        vy: newState[i * 4 + 3],
+                        mass: bs[i].mass,
+                        color: bs[i].color,
+                        glowColor: bs[i].glowColor,
+                        trail: bs[i].trail,
+                    });
+                }
+                return newBodies;
+            }
+
+            function computeTotalEnergy(bs, g, eps) {
+                let kinetic = 0;
+                for (let i = 0; i < 3; i++) {
+                    const v2 = bs[i].vx * bs[i].vx + bs[i].vy * bs[i].vy;
+                    kinetic += 0.5 * bs[i].mass * v2;
+                }
+                let potential = 0;
+                for (let i = 0; i < 3; i++) {
+                    for (let j = i + 1; j < 3; j++) {
+                        const dx = bs[j].x - bs[i].x;
+                        const dy = bs[j].y - bs[i].y;
+                        const dist = Math.sqrt(dx * dx + dy * dy + eps * eps);
+                        potential -= g * bs[i].mass * bs[j].mass / dist;
+                    }
+                }
+                return kinetic + potential;
+            }
+
+            function computeAngularMomentum(bs) {
+                let L = 0;
+                for (let i = 0; i < 3; i++) {
+                    L += bs[i].mass * (bs[i].x * bs[i].vy - bs[i].y * bs[i].vx);
+                }
+                return L;
+            }
+
+            // ============ 渲染 ============
+            function resizeCanvas() {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvasWrapper.getBoundingClientRect();
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                canvas.style.width = rect.width + 'px';
+                canvas.style.height = rect.height + 'px';
+            }
+
+            function drawGrid() {
+                const dpr = window.devicePixelRatio || 1;
+                const w = canvas.width / dpr;
+                const h = canvas.height / dpr;
+                const cx = w / 2;
+                const cy = h / 2;
+
+                // 确定物理坐标范围
+                const physLeft = screenToPhys(0, cy).px;
+                const physRight = screenToPhys(w, cy).px;
+                const physTop = screenToPhys(cx, 0).py;
+                const physBottom = screenToPhys(cx, h).py;
+
+                // 合适的网格间距（物理单位）
+                const rawSpan = physRight - physLeft;
+                const targetGridLines = 15;
+                let gridSpacing = Math.pow(10, Math.floor(Math.log10(rawSpan / targetGridLines)));
+                const ratio = rawSpan / (targetGridLines * gridSpacing);
+                if (ratio < 0.4) gridSpacing *= 0.5;
+                else if (ratio < 0.8) gridSpacing *= 1;
+                else if (ratio < 1.6) gridSpacing *= 2;
+                else gridSpacing *= 5;
+
+                ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+                ctx.lineWidth = 0.5;
+                ctx.beginPath();
+
+                const startX = Math.floor(physLeft / gridSpacing) * gridSpacing;
+                const endX = Math.ceil(physRight / gridSpacing) * gridSpacing;
+                for (let px = startX; px <= endX; px += gridSpacing) {
+                    const s = physToScreen(px, 0);
+                    ctx.moveTo(s.sx, 0);
+                    ctx.lineTo(s.sx, h);
+                }
+
+                const startY = Math.floor(physBottom / gridSpacing) * gridSpacing;
+                const endY = Math.ceil(physTop / gridSpacing) * gridSpacing;
+                for (let py = startY; py <= endY; py += gridSpacing) {
+                    const s = physToScreen(0, py);
+                    ctx.moveTo(0, s.sy);
+                    ctx.lineTo(w, s.sy);
+                }
+                ctx.stroke();
+
+                // 坐标轴
+                const origin = physToScreen(0, 0);
+                ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(origin.sx, 0);
+                ctx.lineTo(origin.sx, h);
+                ctx.moveTo(0, origin.sy);
+                ctx.lineTo(w, origin.sy);
+                ctx.stroke();
+            }
+
+            function drawBody(b, index) {
+                const dpr = window.devicePixelRatio || 1;
+                const pos = physToScreen(b.x, b.y);
+                const sx = pos.sx;
+                const sy = pos.sy;
+
+                const baseRadius = 7;
+                const radius = baseRadius * Math.pow(Math.max(b.mass, 0.1), 1 / 3);
+                const clampedRadius = Math.max(4, Math.min(radius, 30));
+
+                // 光晕
+                const glowGrad = ctx.createRadialGradient(sx, sy, clampedRadius * 0.3, sx, sy, clampedRadius * 2.8);
+                glowGrad.addColorStop(0, b.glowColor + '0.7)');
+                glowGrad.addColorStop(0.35, b.glowColor + '0.3)');
+                glowGrad.addColorStop(0.7, b.glowColor + '0.05)');
+                glowGrad.addColorStop(1, b.glowColor + '0)');
+                ctx.fillStyle = glowGrad;
+                ctx.beginPath();
+                ctx.arc(sx, sy, clampedRadius * 2.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 第二层光晕
+                const glowGrad2 = ctx.createRadialGradient(sx, sy, clampedRadius * 0.5, sx, sy, clampedRadius * 1.6);
+                glowGrad2.addColorStop(0, 'rgba(255,255,255,0.5)');
+                glowGrad2.addColorStop(0.5, b.glowColor + '0.5)');
+                glowGrad2.addColorStop(1, b.glowColor + '0)');
+                ctx.fillStyle = glowGrad2;
+                ctx.beginPath();
+                ctx.arc(sx, sy, clampedRadius * 1.6, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 核心
+                const coreGrad = ctx.createRadialGradient(sx - clampedRadius * 0.2, sy - clampedRadius * 0.25,
+                    clampedRadius * 0.1, sx, sy, clampedRadius);
+                coreGrad.addColorStop(0, '#ffffff');
+                coreGrad.addColorStop(0.4, b.color);
+                coreGrad.addColorStop(1, 'rgba(0,0,0,0.6)');
+                ctx.fillStyle = coreGrad;
+                ctx.beginPath();
+                ctx.arc(sx, sy, clampedRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 高亮
+                const highlightGrad = ctx.createRadialGradient(sx - clampedRadius * 0.25, sy - clampedRadius * 0.3,
+                    clampedRadius * 0.05, sx, sy, clampedRadius * 0.6);
+                highlightGrad.addColorStop(0, 'rgba(255,255,255,0.7)');
+                highlightGrad.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.fillStyle = highlightGrad;
+                ctx.beginPath();
+                ctx.arc(sx, sy, clampedRadius * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+
+                return { sx, sy, radius: clampedRadius };
+            }
+
+            function drawTrails() {
+                if (!showTrails) return;
+                const dpr = window.devicePixelRatio || 1;
+                for (let bi = 0; bi < 3; bi++) {
+                    const trail = bodies[bi].trail;
+                    if (trail.length < 2) continue;
+                    const segments = 12;
+                    const segLen = Math.ceil(trail.length / segments);
+                    for (let seg = 0; seg < segments; seg++) {
+                        const startIdx = seg * segLen;
+                        const endIdx = Math.min((seg + 1) * segLen, trail.length);
+                        if (endIdx - startIdx < 2) continue;
+                        const alpha = 0.08 + (seg / segments) * 0.6;
+                        ctx.strokeStyle = bodyGlowColors[bi] + alpha + ')';
+                        ctx.lineWidth = 1.0 + (seg / segments) * 1.2;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        ctx.beginPath();
+                        const firstPt = physToScreen(trail[startIdx].x, trail[startIdx].y);
+                        ctx.moveTo(firstPt.sx, firstPt.sy);
+                        for (let k = startIdx + 1; k < endIdx; k++) {
+                            const pt = physToScreen(trail[k].x, trail[k].y);
+                            ctx.lineTo(pt.sx, pt.sy);
+                        }
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            function drawVelocityVectors() {
+                if (!showVelocity) return;
+                const dpr = window.devicePixelRatio || 1;
+                const vecScale = 0.4;
+                for (let i = 0; i < 3; i++) {
+                    const b = bodies[i];
+                    const pos = physToScreen(b.x, b.y);
+                    const tip = physToScreen(b.x + b.vx * vecScale, b.y + b.vy * vecScale);
+                    const dx = tip.sx - pos.sx;
+                    const dy = tip.sy - pos.sy;
+                    const len = Math.sqrt(dx * dx + dy * dy);
+                    if (len < 1) continue;
+                    ctx.strokeStyle = bodyGlowColors[i] + '0.8)';
+                    ctx.lineWidth = 1.8;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(pos.sx, pos.sy);
+                    ctx.lineTo(tip.sx, tip.sy);
+                    ctx.stroke();
+                    // 箭头
+                    const angle = Math.atan2(dy, dx);
+                    const arrowLen = Math.min(len * 0.3, 10);
+                    ctx.fillStyle = bodyGlowColors[i] + '0.9)';
+                    ctx.beginPath();
+                    ctx.moveTo(tip.sx, tip.sy);
+                    ctx.lineTo(
+                        tip.sx - arrowLen * Math.cos(angle - 0.5),
+                        tip.sy - arrowLen * Math.sin(angle - 0.5)
+                    );
+                    ctx.lineTo(
+                        tip.sx - arrowLen * Math.cos(angle + 0.5),
+                        tip.sy - arrowLen * Math.sin(angle + 0.5)
+                    );
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+
+            function drawVelocityDragPreview() {
+                if (!isSettingVelocity || velocityDragBodyIndex < 0) return;
+                const b = bodies[velocityDragBodyIndex];
+                const pos = physToScreen(b.x, b.y);
+                const tip = physToScreen(mousePhysX, mousePhysY);
+                const dx = tip.sx - pos.sx;
+                const dy = tip.sy - pos.sy;
+                const len = Math.sqrt(dx * dx + dy * dy);
+                if (len < 2) return;
+                ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 3]);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(pos.sx, pos.sy);
+                ctx.lineTo(tip.sx, tip.sy);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                const angle = Math.atan2(dy, dx);
+                const arrowLen = Math.min(len * 0.25, 12);
+                ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                ctx.beginPath();
+                ctx.moveTo(tip.sx, tip.sy);
+                ctx.lineTo(tip.sx - arrowLen * Math.cos(angle - 0.5), tip.sy - arrowLen * Math.sin(angle - 0.5));
+                ctx.lineTo(tip.sx - arrowLen * Math.cos(angle + 0.5), tip.sy - arrowLen * Math.sin(angle + 0.5));
+                ctx.closePath();
+                ctx.fill();
+                // 速度预览文本
+                const vecScale = 1.5;
+                const vxPreview = (mousePhysX - b.x) * vecScale;
+                const vyPreview = (mousePhysY - b.y) * vecScale;
+                ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+                ctx.fillText(
+                    `v = (${vxPreview.toFixed(3)}, ${vyPreview.toFixed(3)})`,
+                    tip.sx + 12,
+                    tip.sy - 6
+                );
+            }
+
+            function render() {
+                const dpr = window.devicePixelRatio || 1;
+                const w = canvas.width / dpr;
+                const h = canvas.height / dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, w, h);
+
+                // 背景
+                const bgGrad = ctx.createRadialGradient(w / 2, h / 2, w * 0.15, w / 2, h / 2, w * 0.85);
+                bgGrad.addColorStop(0, '#0d0d26');
+                bgGrad.addColorStop(1, '#040410');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, w, h);
+
+                drawGrid();
+                drawTrails();
+
+                // 绘制天体
+                const bodyScreenPositions = [];
+                for (let i = 0; i < 3; i++) {
+                    const info = drawBody(bodies[i], i);
+                    bodyScreenPositions.push(info);
+                }
+
+                drawVelocityVectors();
+                drawVelocityDragPreview();
+
+                // 质心
+                let totalMass = 0;
+                let cmx = 0,
+                    cmy = 0;
+                for (let i = 0; i < 3; i++) {
+                    totalMass += bodies[i].mass;
+                    cmx += bodies[i].mass * bodies[i].x;
+                    cmy += bodies[i].mass * bodies[i].y;
+                }
+                cmx /= totalMass;
+                cmy /= totalMass;
+                const cmScreen = physToScreen(cmx, cmy);
+                ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                ctx.beginPath();
+                ctx.arc(cmScreen.sx, cmScreen.sy, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([2, 4]);
+                ctx.beginPath();
+                ctx.arc(cmScreen.sx, cmScreen.sy, 7, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                return bodyScreenPositions;
+            }
+
+            // ============ 视图控制 ============
+            function fitView() {
+                let minX = Infinity,
+                    maxX = -Infinity,
+                    minY = Infinity,
+                    maxY = -Infinity;
+                for (let i = 0; i < 3; i++) {
+                    const b = bodies[i];
+                    minX = Math.min(minX, b.x);
+                    maxX = Math.max(maxX, b.x);
+                    minY = Math.min(minY, b.y);
+                    maxY = Math.max(maxY, b.y);
+                }
+                const rangeX = maxX - minX || 2;
+                const rangeY = maxY - minY || 2;
+                const padding = 1.5;
+                const physRange = Math.max(rangeX + padding * 2, rangeY + padding * 2, 1.5);
+                const dpr = window.devicePixelRatio || 1;
+                const w = canvas.width / dpr;
+                const h = canvas.height / dpr;
+                viewScale = Math.min(w, h) / physRange;
+                viewScale = Math.max(10, Math.min(viewScale, 800));
+                viewOffsetX = -(minX + maxX) / 2;
+                viewOffsetY = -(minY + maxY) / 2;
+            }
+
+            // ============ 事件处理 ============
+            function getCanvasEventPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                return {
+                    sx: e.clientX - rect.left,
+                    sy: e.clientY - rect.top,
+                };
+            }
+
+            function findBodyAtScreen(sx, sy, bodyScreenPositions) {
+                let closest = -1;
+                let closestDist = 20; // 点击容差（屏幕像素）
+                for (let i = 0; i < bodyScreenPositions.length; i++) {
+                    const bp = bodyScreenPositions[i];
+                    const dx = sx - bp.sx;
+                    const dy = sy - bp.sy;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    const hitRadius = bp.radius + 8;
+                    if (dist < hitRadius && dist < closestDist) {
+                        closest = i;
+                        closestDist = dist;
+                    }
+                }
+                return closest;
+            }
+
+            canvas.addEventListener('mousedown', (e) => {
+                const pos = getCanvasEventPos(e);
+                const phys = screenToPhys(pos.sx, pos.sy);
+                mousePhysX = phys.px;
+                mousePhysY = phys.py;
+                mouseScreenX = pos.sx;
+                mouseScreenY = pos.sy;
+                shiftHeld = e.shiftKey;
+
+                if (!isRunning || e.shiftKey) {
+                    // 检查是否点击了天体
+                    const bodyScrPositions = [];
+                    for (let i = 0; i < 3; i++) {
+                        const bp = physToScreen(bodies[i].x, bodies[i].y);
+                        const radius = Math.max(4, Math.min(7 * Math.pow(Math.max(bodies[i].mass, 0.1), 1 / 3), 30));
+                        bodyScrPositions.push({ sx: bp.sx, sy: bp.sy, radius });
+                    }
+                    const hitIndex = findBodyAtScreen(pos.sx, pos.sy, bodyScrPositions);
+
+                    if (hitIndex >= 0) {
+                        if (e.shiftKey) {
+                            // Shift+拖拽：设置速度
+                            isSettingVelocity = true;
+                            velocityDragBodyIndex = hitIndex;
+                            velocityDragStartPhys = { px: bodies[hitIndex].x, py: bodies[hitIndex].y };
+                            isDraggingBody = false;
+                            draggedBodyIndex = -1;
+                        } else if (!isRunning) {
+                            // 普通拖拽：移动天体（仅暂停时）
+                            isDraggingBody = true;
+                            draggedBodyIndex = hitIndex;
+                            isSettingVelocity = false;
+                            velocityDragBodyIndex = -1;
+                        }
+                        canvasWrapper.classList.add('grabbing-body');
+                        if (e.shiftKey) canvasWrapper.classList.add('shift-key');
+                        e.preventDefault();
+                        return;
+                    }
+                }
+
+                // 否则开始平移
+                isPanning = true;
+                panStartX = e.clientX;
+                panStartY = e.clientY;
+                panStartOffsetX = viewOffsetX;
+                panStartOffsetY = viewOffsetY;
+                isDraggingBody = false;
+                draggedBodyIndex = -1;
+                isSettingVelocity = false;
+                velocityDragBodyIndex = -1;
+                canvasWrapper.style.cursor = 'grabbing';
+                e.preventDefault();
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                const pos = getCanvasEventPos(e);
+                const phys = screenToPhys(pos.sx, pos.sy);
+                mousePhysX = phys.px;
+                mousePhysY = phys.py;
+                mouseScreenX = pos.sx;
+                mouseScreenY = pos.sy;
+                shiftHeld = e.shiftKey;
+
+                if (isDraggingBody && draggedBodyIndex >= 0) {
+                    bodies[draggedBodyIndex].x = phys.px;
+                    bodies[draggedBodyIndex].y = phys.py;
+                    // 同步输入框
+                    const inp = bodyInputs[draggedBodyIndex];
+                    inp.x.value = phys.px.toFixed(4);
+                    inp.y.value = phys.py.toFixed(4);
+                    bodies[draggedBodyIndex].trail = [];
+                } else if (isSettingVelocity && velocityDragBodyIndex >= 0) {
+                    // 仅预览，不实际设置
+                } else if (isPanning) {
+                    const dx = e.clientX - panStartX;
+                    const dy = e.clientY - panStartY;
+                    viewOffsetX = panStartOffsetX + dx / viewScale;
+                    viewOffsetY = panStartOffsetY - dy / viewScale;
+                }
+
+                // 更新光标
+                if (!isPanning && !isDraggingBody && !isSettingVelocity) {
+                    const bodyScrPositions = [];
+                    for (let i = 0; i < 3; i++) {
+                        const bp = physToScreen(bodies[i].x, bodies[i].y);
+                        const radius = Math.max(4, Math.min(7 * Math.pow(Math.max(bodies[i].mass, 0.1), 1 / 3), 30));
+                        bodyScrPositions.push({ sx: bp.sx, sy: bp.sy, radius });
+                    }
+                    const hitIndex = findBodyAtScreen(pos.sx, pos.sy, bodyScrPositions);
+                    if (hitIndex >= 0 && (!isRunning || e.shiftKey)) {
+                        canvasWrapper.style.cursor = e.shiftKey ? 'crosshair' : 'grab';
+                        if (e.shiftKey) canvasWrapper.classList.add('shift-key');
+                        else canvasWrapper.classList.remove('shift-key');
+                    } else {
+                        canvasWrapper.style.cursor = 'grab';
+                        canvasWrapper.classList.remove('shift-key', 'grabbing-body');
+                    }
+                }
+            });
+
+            window.addEventListener('mouseup', (e) => {
+                if (isSettingVelocity && velocityDragBodyIndex >= 0) {
+                    const b = bodies[velocityDragBodyIndex];
+                    const vecScale = 1.5;
+                    b.vx = (mousePhysX - b.x) * vecScale;
+                    b.vy = (mousePhysY - b.y) * vecScale;
+                    const inp = bodyInputs[velocityDragBodyIndex];
+                    inp.vx.value = b.vx.toFixed(4);
+                    inp.vy.value = b.vy.toFixed(4);
+                    b.trail = [];
+                    if (initialEnergy !== null) {
+                        initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                    }
+                }
+                isPanning = false;
+                isDraggingBody = false;
+                draggedBodyIndex = -1;
+                isSettingVelocity = false;
+                velocityDragBodyIndex = -1;
+                canvasWrapper.style.cursor = 'grab';
+                canvasWrapper.classList.remove('grabbing-body', 'shift-key');
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const pos = getCanvasEventPos(e);
+                const physBefore = screenToPhys(pos.sx, pos.sy);
+                const zoomFactor = 1.1;
+                if (e.deltaY < 0) {
+                    viewScale *= zoomFactor;
+                } else {
+                    viewScale /= zoomFactor;
+                }
+                viewScale = Math.max(3, Math.min(viewScale, 3000));
+                const physAfter = screenToPhys(pos.sx, pos.sy);
+                viewOffsetX += physBefore.px - physAfter.px;
+                viewOffsetY += physBefore.py - physAfter.py;
+            }, { passive: false });
+
+            // 触摸支持
+            let touchDist0 = 0;
+            let touchViewScale0 = 0;
+            let touchCenterPhys = null;
+            let touchPanStartOffX = 0;
+            let touchPanStartOffY = 0;
+            let touchPanStartCenterX = 0;
+            let touchPanStartCenterY = 0;
+            let touchCount = 0;
+
+            canvas.addEventListener('touchstart', (e) => {
+                touchCount = e.touches.length;
+                if (e.touches.length === 2) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    touchDist0 = Math.sqrt(dx * dx + dy * dy);
+                    touchViewScale0 = viewScale;
+                    const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                    const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                    const pos = getCanvasEventPos({ clientX: cx, clientY: cy });
+                    touchCenterPhys = screenToPhys(pos.sx, pos.sy);
+                    touchPanStartOffX = viewOffsetX;
+                    touchPanStartOffY = viewOffsetY;
+                    touchPanStartCenterX = cx;
+                    touchPanStartCenterY = cy;
+                } else if (e.touches.length === 1) {
+                    const pos = getCanvasEventPos(e.touches[0]);
+                    const phys = screenToPhys(pos.sx, pos.sy);
+                    mousePhysX = phys.px;
+                    mousePhysY = phys.py;
+                    mouseScreenX = pos.sx;
+                    mouseScreenY = pos.sy;
+                    panStartX = e.touches[0].clientX;
+                    panStartY = e.touches[0].clientY;
+                    panStartOffsetX = viewOffsetX;
+                    panStartOffsetY = viewOffsetY;
+                    isPanning = true;
+                }
+                e.preventDefault();
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', (e) => {
+                touchCount = e.touches.length;
+                if (e.touches.length === 2) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const newDist = Math.sqrt(dx * dx + dy * dy);
+                    if (touchDist0 > 0 && touchViewScale0 > 0) {
+                        viewScale = touchViewScale0 * (newDist / touchDist0);
+                        viewScale = Math.max(3, Math.min(viewScale, 3000));
+                    }
+                    const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+                    const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                    if (touchCenterPhys) {
+                        const pos = getCanvasEventPos({ clientX: cx, clientY: cy });
+                        const physNow = screenToPhys(pos.sx, pos.sy);
+                        viewOffsetX = touchPanStartOffX + (touchCenterPhys.px - physNow.px);
+                        viewOffsetY = touchPanStartOffY + (touchCenterPhys.py - physNow.py);
+                    }
+                } else if (e.touches.length === 1 && isPanning) {
+                    const dx = e.touches[0].clientX - panStartX;
+                    const dy = e.touches[0].clientY - panStartY;
+                    viewOffsetX = panStartOffsetX + dx / viewScale;
+                    viewOffsetY = panStartOffsetY - dy / viewScale;
+                }
+                e.preventDefault();
+            }, { passive: false });
+
+            canvas.addEventListener('touchend', (e) => {
+                touchCount = e.touches.length;
+                if (e.touches.length === 0) {
+                    isPanning = false;
+                    touchDist0 = 0;
+                    touchCenterPhys = null;
+                }
+            });
+
+            // 键盘事件
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Shift') shiftHeld = true;
+                if (e.key === ' ' && document.activeElement === document.body) {
+                    e.preventDefault();
+                    togglePlay();
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                if (e.key === 'Shift') shiftHeld = false;
+            });
+
+            // 窗口大小调整
+            window.addEventListener('resize', () => {
+                resizeCanvas();
+            });
+
+            // ============ 按钮事件 ============
+            function togglePlay() {
+                isRunning = !isRunning;
+                updatePlayButton();
+                if (isRunning) {
+                    initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                }
+            }
+
+            btnPlay.addEventListener('click', togglePlay);
+            btnStep.addEventListener('click', () => {
+                if (isRunning) {
+                    isRunning = false;
+                    updatePlayButton();
+                }
+                readGlobalParams();
+                readBodyInputs();
+                for (let s = 0; s < substepsPerFrame; s++) {
+                    bodies = rk4Step(bodies, dt, G, epsilon);
+                    simTime += dt;
+                }
+                recordTrailPoints();
+                syncAllUI();
+                render();
+                updateInfoPanel();
+            });
+            btnReset.addEventListener('click', () => {
+                resetToDefault();
+                initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                energyDrift = 1.0;
+                isRunning = true;
+                updatePlayButton();
+                render();
+                updateInfoPanel();
+            });
+            btnFitView.addEventListener('click', fitView);
+            btnClearTrails.addEventListener('click', () => {
+                bodies.forEach(b => b.trail = []);
+            });
+
+            // 预设按钮
+            function applyPreset(configs, gVal, dtVal, substepsVal, epsVal) {
+                isRunning = false;
+                updatePlayButton();
+                bodies = createBodies(configs);
+                G = gVal;
+                dt = dtVal;
+                substepsPerFrame = substepsVal;
+                epsilon = epsVal;
+                simTime = 0;
+                initialEnergy = null;
+                energyDrift = 1.0;
+                bodies.forEach(b => b.trail = []);
+                syncAllUI();
+                fitView();
+                initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                render();
+                updateInfoPanel();
+            }
+
+            presetFigure8.addEventListener('click', () => {
+                applyPreset([
+                    { x: -0.97000436, y: 0.24308753, vx: 0.466203685, vy: 0.43236573, mass: 1.0 },
+                    { x: 0.97000436, y: -0.24308753, vx: 0.466203685, vy: 0.43236573, mass: 1.0 },
+                    { x: 0.0, y: 0.0, vx: -0.93240737, vy: -0.86473146, mass: 1.0 },
+                ], 1.0, 0.002, 6, 0.04);
+                isRunning = true;
+                updatePlayButton();
+            });
+
+            presetChaos.addEventListener('click', () => {
+                applyPreset([
+                    { x: -1.2, y: 0.5, vx: 0.35, vy: 0.55, mass: 1.2 },
+                    { x: 1.0, y: -0.3, vx: -0.4, vy: 0.3, mass: 1.0 },
+                    { x: 0.1, y: 0.8, vx: 0.1, vy: -0.7, mass: 0.8 },
+                ], 1.0, 0.0015, 8, 0.03);
+                isRunning = true;
+                updatePlayButton();
+            });
+
+            presetHierarchical.addEventListener('click', () => {
+                applyPreset([
+                    { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, mass: 5.0 },
+                    { x: 1.5, y: 0.0, vx: 0.0, vy: 1.6, mass: 0.3 },
+                    { x: 1.5, y: 0.25, vx: 0.0, vy: 1.6 + 2.2, mass: 0.03 },
+                ], 1.0, 0.001, 10, 0.02);
+                isRunning = true;
+                updatePlayButton();
+            });
+
+            presetBinary.addEventListener('click', () => {
+                applyPreset([
+                    { x: -0.6, y: 0.0, vx: 0.0, vy: 0.8, mass: 2.0 },
+                    { x: 0.6, y: 0.0, vx: 0.0, vy: -0.8, mass: 2.0 },
+                    { x: 0.0, y: 2.5, vx: -0.5, vy: 0.0, mass: 0.2 },
+                ], 1.0, 0.002, 6, 0.04);
+                isRunning = true;
+                updatePlayButton();
+            });
+
+            presetTriangle.addEventListener('click', () => {
+                const r = 1.2;
+                const v = 0.55;
+                applyPreset([
+                    { x: r * Math.cos(0), y: r * Math.sin(0), vx: -v * Math.sin(0), vy: v * Math.cos(0), mass: 1.0 },
+                    { x: r * Math.cos(2 * Math.PI / 3), y: r * Math.sin(2 * Math.PI / 3), vx: -v * Math.sin(2 * Math.PI /
+                            3), vy: v * Math.cos(2 * Math.PI / 3), mass: 1.0 },
+                    { x: r * Math.cos(4 * Math.PI / 3), y: r * Math.sin(4 * Math.PI / 3), vx: -v * Math.sin(4 * Math.PI /
+                            3), vy: v * Math.cos(4 * Math.PI / 3), mass: 1.0 },
+                ], 1.0, 0.002, 6, 0.04);
+                isRunning = true;
+                updatePlayButton();
+            });
+
+            presetPythagorean.addEventListener('click', () => {
+                // 毕达哥拉斯三体问题：质量比3:4:5，在直角三角形顶点
+                applyPreset([
+                    { x: -1.0, y: 0.0, vx: 0.0, vy: 1.2, mass: 3.0 },
+                    { x: 1.0, y: 0.0, vx: 0.0, vy: -0.9, mass: 4.0 },
+                    { x: 0.0, y: 1.5, vx: -0.3, vy: -0.2, mass: 5.0 },
+                ], 1.0, 0.0015, 8, 0.035);
+                isRunning = true;
+                updatePlayButton();
+            });
+
+            // ============ 参数监听 ============
+            [paramG, paramDt, paramSubsteps, paramEpsilon, paramTrail, paramSpeed].forEach(el => {
+                el.addEventListener('input', () => {
+                    readGlobalParams();
+                    if (initialEnergy !== null && (el === paramG || el === paramEpsilon)) {
+                        initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                    }
+                });
+            });
+            paramShowTrails.addEventListener('change', () => { showTrails = paramShowTrails.checked; });
+            paramShowVelocity.addEventListener('change', () => { showVelocity = paramShowVelocity.checked; });
+
+            bodyInputs.forEach((inp, i) => {
+                inp.mass.addEventListener('input', () => {
+                    bodies[i].mass = parseFloat(inp.mass.value) || bodies[i].mass;
+                    inp.valMass.textContent = bodies[i].mass.toFixed(2);
+                    if (initialEnergy !== null) initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                });
+                [inp.x, inp.y, inp.vx, inp.vy].forEach(el => {
+                    el.addEventListener('change', () => {
+                        readBodyInputs();
+                        bodies[i].trail = [];
+                        if (initialEnergy !== null) initialEnergy = computeTotalEnergy(bodies, G,
+                            epsilon);
+                    });
+                });
+            });
+
+            // ============ 主循环 ============
+            function recordTrailPoints() {
+                const maxLen = trailMaxLength;
+                for (let i = 0; i < 3; i++) {
+                    const trail = bodies[i].trail;
+                    trail.push({ x: bodies[i].x, y: bodies[i].y });
+                    while (trail.length > maxLen) trail.shift();
+                }
+            }
+
+            function updateInfoPanel() {
+                const energy = computeTotalEnergy(bodies, G, epsilon);
+                if (initialEnergy === null) initialEnergy = energy;
+                energyDrift = initialEnergy !== 0 ? Math.abs((energy - initialEnergy) / initialEnergy) : 0;
+                const angMom = computeAngularMomentum(bodies);
+
+                infoEnergy.textContent = energy.toFixed(6);
+                infoAngmom.textContent = angMom.toFixed(6);
+                infoTime.textContent = simTime.toFixed(2);
+                infoFps.textContent = currentFps;
+
+                const driftPercent = Math.max(0, Math.min(100, energyDrift * 100));
+                energyBarFill.style.width = Math.max(2, 100 - driftPercent * 20) + '%';
+                if (energyDrift > 0.05) {
+                    energyBarFill.style.background = '#e07060';
+                } else if (energyDrift > 0.01) {
+                    energyBarFill.style.background = '#e0b860';
+                } else {
+                    energyBarFill.style.background = '#4caf84';
+                }
+            }
+
+            let lastFrameTime = performance.now();
+            let trailRecordCounter = 0;
+
+            function gameLoop(timestamp) {
+                requestAnimationFrame(gameLoop);
+
+                // FPS
+                fpsCounter++;
+                if (timestamp - fpsTime >= 1000) {
+                    currentFps = Math.round(fpsCounter / ((timestamp - fpsTime) / 1000));
+                    fpsCounter = 0;
+                    fpsTime = timestamp;
+                }
+
+                // 物理更新
+                if (isRunning) {
+                    readGlobalParams();
+                    const steps = Math.round(substepsPerFrame * speedMultiplier);
+                    const effectiveDt = dt;
+                    for (let s = 0; s < steps; s++) {
+                        bodies = rk4Step(bodies, effectiveDt, G, epsilon);
+                        simTime += effectiveDt;
+                    }
+                    trailRecordCounter++;
+                    if (trailRecordCounter >= 2) {
+                        recordTrailPoints();
+                        trailRecordCounter = 0;
+                    }
+                    // 限制轨迹长度
+                    for (let i = 0; i < 3; i++) {
+                        while (bodies[i].trail.length > trailMaxLength) bodies[i].trail.shift();
+                    }
+                }
+
+                // 渲染
+                const bodyScrPositions = render();
+                updateInfoPanel();
+
+                // 更新拖拽中的天体输入框
+                if (isDraggingBody && draggedBodyIndex >= 0) {
+                    const inp = bodyInputs[draggedBodyIndex];
+                    inp.x.value = bodies[draggedBodyIndex].x.toFixed(4);
+                    inp.y.value = bodies[draggedBodyIndex].y.toFixed(4);
+                }
+
+                // 隐藏提示
+                if (simTime > 3 && hintOverlay.style.opacity !== '0') {
+                    hintOverlay.style.transition = 'opacity 1.5s';
+                    hintOverlay.style.opacity = '0';
+                } else if (simTime <= 3) {
+                    hintOverlay.style.opacity = '1';
+                }
+
+                lastFrameTime = timestamp;
+            }
+
+            // ============ 启动 ============
+            function init() {
+                resizeCanvas();
+                resetToDefault();
+                initialEnergy = computeTotalEnergy(bodies, G, epsilon);
+                fitView();
+                updatePlayButton();
+                render();
+                updateInfoPanel();
+                requestAnimationFrame(gameLoop);
+            }
+
+            init();
+            console.log('🌌 三体运动模拟器已就绪');
+            console.log('  - 滚轮缩放 | 拖拽平移');
+            console.log('  - 暂停时可拖拽天体改变位置');
+            console.log('  - Shift+拖拽天体设置速度向量');
+            console.log('  - 空格键切换运行/暂停');
+            console.log('  - 右侧面板调整所有参数');
+        })();
+    </script>
+</body>
+</html>
